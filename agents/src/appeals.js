@@ -29,9 +29,9 @@ export const APPEAL_WINDOW_SECONDS = 10 * 24 * 3600;
 
 const err = (status, message) => Object.assign(new Error(message), { status });
 
-export function createAppealStore(file) {
+export function createAppealStore(file, initial) {
   const load = () => (file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { appeals: [] });
-  let data = load();
+  let data = initial ? { appeals: structuredClone(initial) } : load();
   const save = () => file && fs.writeFileSync(file, JSON.stringify(data, null, 2));
   return {
     all: () => data.appeals,

@@ -4,9 +4,10 @@ import { defineChain } from "viem";
 export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? "https://rpc-test.qday.info";
 export const EXPLORER = process.env.NEXT_PUBLIC_EXPLORER ?? "https://explorer-test.qday.info";
 export const SAMPLE_CITY_PATH = "/city?sample=1";
-// A public demo without a configured Courier should open the sandbox, not poll localhost.
-export const CITY_HOME = process.env.NEXT_PUBLIC_COURIER_URL || process.env.NODE_ENV === "development" ? "/city" : SAMPLE_CITY_PATH;
-export const COURIER_URL = process.env.NEXT_PUBLIC_COURIER_URL ?? "http://localhost:8787";
+export const LIVE_ONLY = process.env.NEXT_PUBLIC_LIVE_ONLY === "1";
+// Only practice deployments can default to the sample city.
+export const CITY_HOME = LIVE_ONLY || process.env.NEXT_PUBLIC_COURIER_URL || process.env.NODE_ENV === "development" ? "/city" : SAMPLE_CITY_PATH;
+export const COURIER_URL = (process.env.NEXT_PUBLIC_COURIER_URL ?? "http://localhost:8787").replace(/\/+$/, "");
 
 export const aevum = defineChain({
   id: 44005,

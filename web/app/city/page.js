@@ -7,7 +7,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useSearchParams } from "next/navigation";
 import TopBar from "../../components/TopBar";
 import CityCanvas from "../../components/CityCanvas";
-import { short, tusd8, txUrl, addressUrl, wib } from "../../lib/aevum";
+import { short, tusd8, txUrl, addressUrl, wib, LIVE_ONLY, SAMPLE_CITY_PATH } from "../../lib/aevum";
 import { hasWallet, connect, onWalletChange } from "../../lib/wallet";
 import { fetchCity, sampleCity, describe, AGENT_COLOR, POLL_MS } from "../../lib/city";
 import CityProgress from "../../components/CityProgress";
@@ -132,9 +132,9 @@ function CityScreen({ sample }) {
       <>
         <TopBar active="City" address={me} onConnect={onConnect} sample={sample} />
         <main className="body">
-          <p className="text" role="status">{err ? "The live city is unavailable. You can explore the demo without a wallet." : "Loading the city…"}</p>
+          <p className="text" role="status">{err ? "The live city is unavailable. Try again when the Courier is back online." : "Loading the city…"}</p>
           {walletError && <p className="error" role="alert">{walletError}</p>}
-          {err && <a className="btn secondary" style={{ alignSelf: "flex-start" }} href="/city?sample=1">Open the sample town</a>}
+          {err && !LIVE_ONLY && <a className="btn secondary" style={{ alignSelf: "flex-start" }} href={SAMPLE_CITY_PATH}>Open the sample town</a>}
         </main>
       </>
     );
@@ -341,7 +341,8 @@ function CityScreen({ sample }) {
 }
 
 function CityRoute() {
-  const sample = useSearchParams().get("sample") === "1";
+  const params = useSearchParams();
+  const sample = !LIVE_ONLY && params.get("sample") === "1";
   return <CityScreen key={sample ? "sample" : "live"} sample={sample} />;
 }
 

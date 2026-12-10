@@ -83,11 +83,11 @@ function emptyState(campaignId) {
 /**
  * @param {{campaignId:string, file?:string}} p  file omitted = in-memory only (tests, simulation)
  */
-export function createCityStore({ campaignId, file } = {}) {
+export function createCityStore({ campaignId, file, initial } = {}) {
   if (!campaignId) throw new Error("campaignId required");
   let state = emptyState(campaignId);
-  if (file && existsSync(file)) {
-    const loaded = JSON.parse(readFileSync(file, "utf8"));
+  if (initial || (file && existsSync(file))) {
+    const loaded = initial ? structuredClone(initial) : JSON.parse(readFileSync(file, "utf8"));
     if (loaded.campaignId !== campaignId) throw new Error(`store ${file} belongs to campaign ${loaded.campaignId}`);
     if (loaded.schemaVersion !== SCHEMA_VERSION) throw new Error(`unsupported store schema ${loaded.schemaVersion}`);
     state = loaded;

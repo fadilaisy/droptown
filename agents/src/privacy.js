@@ -32,8 +32,8 @@ const lc = (a) => String(a).toLowerCase();
 const nowS = () => Math.floor(Date.now() / 1000);
 
 /** Remembers each (signer, nonce) until its deadline passes, so one signature opens one view once. */
-export function createNonceStore({ max = 5000 } = {}) {
-  const seen = new Map();
+export function createNonceStore({ max = 5000, initial = [] } = {}) {
+  const seen = new Map(initial);
   return {
     use(key, deadline, now = nowS()) {
       for (const [k, d] of seen) if (d < now) seen.delete(k);
@@ -42,6 +42,7 @@ export function createNonceStore({ max = 5000 } = {}) {
       seen.set(key, Number(deadline));
     },
     size: () => seen.size,
+    entries: () => [...seen],
   };
 }
 
