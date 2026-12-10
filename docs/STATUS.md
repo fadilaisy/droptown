@@ -92,6 +92,7 @@ Count: 5 done (P0 scope), 7 partial, 6 missing.
 | `node e2e/city.e2e.mjs` (web, Chromium, local anvil + real Courier) | passed: 5 real local claims, lit windows, feed, neutral public data, stable home, sample mode, desktop and mobile layouts |
 | `node scripts/two-round-preflight.js` (agents, read-only) | chain 44005 reached; no keys, no vault |
 | `node scripts/fund-vault.js` (local anvil) | refilled 1000 units; gasUsed 71070 (local only) |
+| GitHub CI on `8f0a0b6` | `test`, `web` and the new `web-chain` job all passed, twice (push and pull_request runs) |
 
 Foundry (`anvil`, `forge`, `cast`) is installed under `C:\Users\Pongo\.kiro\crew\workspace\tools\foundry`, outside the repo. The agents suite runs the anvil tests; CI installs Foundry itself.
 
@@ -105,11 +106,11 @@ Foundry (`anvil`, `forge`, `cast`) is installed under `C:\Users\Pongo\.kiro\crew
 
 - Real Aevum testnet evidence does not exist yet. The local-chain browser job does not prove testnet payouts.
 - Phone claim flow has not been run end to end at 390x844 (the phone city and eligibility flow has).
-- The new `web-chain` CI job must run on GitHub before its result is claimed.
+- The `web-chain` CI job runs the real local chain and Courier in GitHub Actions and passed on `8f0a0b6`. It still does not prove an Aevum testnet payout.
 - "Railway" and the landing pop were not found in this repository's source search, so no related UI change is included here.
 
 ## Backlog
 
-P0 left: two real testnet rounds (approval); phone claim end to end; verify the new chain-backed browser CI job on GitHub.
+P0 left: two real testnet rounds (approval); phone claim end to end. The chain-backed browser CI job is in place and passing.
 P1: goal onboarding (V7), replay chapters UI (V4), Organizer Studio with role checks (V6), Explore Mode on a fake adapter with no write path (V5), basic overlays (O6), NPC hints (O7).
 P2: Test Lab, forks, scrubbing, districts, customization, showcases.
