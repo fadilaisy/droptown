@@ -7,6 +7,7 @@
 //   - a claim, once confirmed on chain, stays in the property's history forever
 //   - statuses are neutral words; Scout reasons are not part of the public city
 //   - size and lights show activity, not trust
+//   - replay of round N sees only what was recorded before round N+1 opened
 const lc = (a) => String(a).toLowerCase();
 export const MODES = Object.freeze(["live", "replay", "simulation"]);
 const CLAIM_TYPES = new Set(["claim", "courier-delivery"]);
@@ -20,21 +21,76 @@ export const STATUS = Object.freeze({
   REINSTATED: "reinstated",
 });
 
+function byChain(a, b) {
+  return (a.block ?? Infinity) - (b.block ?? Infinity) || (a.log ?? Infinity) - (b.log ?? Infinity);
+}
+
+/** Where round N's history ends: the first round-open of a later round (block and time), or null. */
+export function roundCut(events, round) {
+  const next = events.filter((e) => e.type === "round-open" && e.roundId > round).sort(byChain)[0];
+  return next ? { block: next.block ?? null, timestamp: next.timestamp ?? null } : null;
+}
+
+/** Was this event recorded before the cut? Events we cannot place are left out of history. */
+function beforeCut(e, round, cut) {
+  if (e.roundId != null) return e.roundId <= round;
+  if (!cut) return true;
+  if (e.block != null && cut.block != null) return e.block < cut.block;
+  if (e.timestamp != null && cut.timestamp != null) return e.timestamp < cut.timestamp;
+  return false;
+}
+
+/**
+ * Appeal records (appeals.js) to case states. Only status and timing, never the
+ * Scout reason or the wallet's own text: those stay in the private case view.
+ * appeals.js words: "overturned" = the flag was overturned (wallet wins), "upheld" = the flag stays.
+ * A won appeal takes effect from the next round; it never pays the round it was flagged in.
+ */
+export function appealCases(appeals) {
+  const secs = (iso) => (iso ? Math.floor(Date.parse(iso) / 1000) : null);
+  return appeals.map((a) => ({
+    wallet: lc(a.wallet),
+    round: a.round,
+    state: a.status,
+    submittedAt: secs(a.submittedAt),
+    ruledAt: secs(a.ruledAt),
+    effectiveRound: a.status === "overturned" ? a.round + 1 : null,
+  }));
+}
+
+/**
+ * Case states as they stood when round N's history ended.
+ * Without a recorded cut time a ruling cannot be placed, so its outcome is "not recorded".
+ */
+export function casesAt(cases, round, cut) {
+  return cases
+    .filter((c) => c.round == null || c.round <= round)
+    .flatMap((c) => {
+      if (!cut) return [c];
+      if (cut.timestamp == null) return [c.state === "open" ? c : { ...c, state: "unknown", effectiveRound: null }];
+      if (c.submittedAt != null && c.submittedAt >= cut.timestamp) return [];
+      if (c.state !== "open" && (c.ruledAt == null || c.ruledAt >= cut.timestamp)) return [{ ...c, state: "open", effectiveRound: null }];
+      return [c];
+    });
+}
+
 /**
  * @param {object} p
  * @param {"live"|"replay"|"simulation"} p.mode
  * @param {object[]} p.events       normalized events (city-store), any order
  * @param {object[]} p.properties   store properties
  * @param {Record<string,{round:number,rows:{wallet:string,status:string}[]}>} [p.eligibility]
- * @param {{wallet:string,state:"open"|"overturned"|"upheld",effectiveRound?:number}[]} [p.cases] appeal cases (appealCases)
- * @param {number} [p.uptoRound]    replay: stop at this round
+ * @param {object[]} [p.cases]      appeal cases (appealCases)
+ * @param {number} [p.uptoRound]    replay: the city as it stood at the end of this round
  * @param {number} [p.uptoBlock]    replay: ignore events after this block
  */
 export function evolve({ mode, events, properties, eligibility = {}, cases = [], uptoRound, uptoBlock }) {
   if (!MODES.includes(mode)) throw new Error(`unknown mode ${mode}`);
+  const cut = uptoRound != null ? roundCut(events, uptoRound) : null;
   const evs = events
     .filter((e) => uptoBlock == null || e.block == null || e.block <= uptoBlock)
-    .filter((e) => uptoRound == null || e.roundId == null || e.roundId <= uptoRound);
+    .filter((e) => uptoRound == null || beforeCut(e, uptoRound, cut));
+  const caseList = uptoRound != null ? casesAt(cases, uptoRound, cut) : cases;
 
   const rounds = Object.values(eligibility).map((s) => s.round).filter((r) => uptoRound == null || r <= uptoRound);
   const openedRounds = evs.filter((e) => e.type === "round-open").map((e) => e.roundId);
@@ -42,14 +98,14 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
 
   const foundation = {
     vaultFunded: evs.some((e) => e.type === "factory-refill"),
-    courierAuthorized: evs.some((e) => e.type === "courier-set"),
+    courierAuthorized: false,
     courierRevoked: false,
     rootApproved: openedRounds.length > 0,
     paused: false,
   };
   for (const e of [...evs].sort(byChain)) {
-    if (e.type === "courier-set") foundation.courierRevoked = false;
-    if (e.type === "courier-revoked") foundation.courierRevoked = true;
+    if (e.type === "courier-set") { foundation.courierAuthorized = true; foundation.courierRevoked = false; }
+    if (e.type === "courier-revoked") { foundation.courierAuthorized = false; foundation.courierRevoked = true; }
     if (e.type === "paused") foundation.paused = true;
     if (e.type === "unpaused") foundation.paused = false;
   }
@@ -69,7 +125,8 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
       eligibleIn.get(r.wallet).set(snap.round, r.status);
     }
   }
-  const caseOf = new Map(cases.map((c) => [lc(c.wallet), c]));
+  // Latest appeal per wallet.
+  const caseOf = new Map([...caseList].sort((a, b) => (a.round ?? 0) - (b.round ?? 0)).map((c) => [lc(c.wallet), c]));
 
   const props = properties
     .filter((p) => uptoRound == null || p.createdRound <= uptoRound)
@@ -84,10 +141,10 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
       else if (inRound.get(round) === "reinstated") status = STATUS.REINSTATED;
       else if (inRound.has(round)) status = STATUS.ELIGIBLE;
       else status = STATUS.NOT_THIS_ROUND;
-      // appeals.js words: "overturned" = the flag was overturned (wallet wins), "upheld" = the flag stays.
       const appeal = !c ? null
-        : c.state === "overturned" ? { outcome: "reinstated", effectiveRound: c.effectiveRound ?? round + 1, retroactive: false }
+        : c.state === "overturned" ? { outcome: "reinstated", effectiveRound: c.effectiveRound ?? (c.round ?? round) + 1, retroactive: false }
         : c.state === "upheld" ? { outcome: "not reinstated", effectiveRound: null, retroactive: false }
+        : c.state === "unknown" ? { outcome: "not recorded", effectiveRound: null, retroactive: false }
         : { outcome: "under review", effectiveRound: null, retroactive: false };
       return {
         propertyId: p.propertyId,
@@ -109,10 +166,10 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
     .map((e) => ({ eventId: e.eventId, wallet: e.wallet, tx: e.evidenceRef, block: e.block, gasless: e.type === "courier-delivery" }));
 
   const stages = ["empty"];
-  if (foundation.vaultFunded || foundation.courierAuthorized) stages.push("foundation");
+  if (foundation.vaultFunded || evs.some((e) => e.type === "courier-set")) stages.push("foundation");
   if (props.length) stages.push("settlement");
   if (props.some((p) => p.claims.length)) stages.push("delivery");
-  if (cases.length) stages.push("review");
+  if (caseList.length) stages.push("review");
   if (round > 1 && props.some((p) => p.returning)) stages.push("next-round");
 
   return {
@@ -120,6 +177,7 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
     simulated: mode === "simulation",
     readOnly: mode !== "live",
     round,
+    historyComplete: uptoRound == null || !cut || cut.timestamp != null || caseList.every((c) => c.state !== "unknown"),
     stage: stages.at(-1),
     stages,
     foundation,
@@ -132,17 +190,4 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
       claimedThisRound: props.filter((p) => p.lit).length,
     },
   };
-}
-
-/**
- * Appeal records (appeals.js) to private case states. Only status and timing, never the
- * Scout reason or the wallet's own text: those stay in the private case view.
- * A won appeal takes effect from the next round; it never pays the round it was flagged in.
- */
-export function appealCases(appeals) {
-  return appeals.map((a) => ({ wallet: lc(a.wallet), round: a.round, state: a.status, effectiveRound: a.status === "overturned" ? a.round + 1 : null }));
-}
-
-function byChain(a, b) {
-  return (a.block ?? Infinity) - (b.block ?? Infinity) || (a.log ?? Infinity) - (b.log ?? Infinity);
 }

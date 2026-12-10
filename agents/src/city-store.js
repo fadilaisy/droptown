@@ -92,7 +92,7 @@ export function createCityStore({ campaignId, file } = {}) {
     if (loaded.schemaVersion !== SCHEMA_VERSION) throw new Error(`unsupported store schema ${loaded.schemaVersion}`);
     state = loaded;
   }
-  const ids = new Set(state.events.map((e) => e.eventId));
+  const ids = new Map(state.events.map((e) => [e.eventId, e]));
   const byWallet = new Map(state.properties.map((p) => [p.wallet, p]));
 
   function save() {
@@ -117,21 +117,28 @@ export function createCityStore({ campaignId, file } = {}) {
 
   return {
     campaignId,
-    /** Append events; duplicates (same eventId) are ignored. Returns how many were new. */
+    /**
+     * Append events; duplicates (same eventId) are ignored, except that a block time the
+     * first copy lacked is filled in (replay needs it to place appeal rulings). Returns how many were new.
+     */
     appendEvents(events) {
       let added = 0;
+      let patched = 0;
       for (const raw of events) {
         const e = raw.schemaVersion ? raw : normalizeEvent(raw, { campaignId });
-        if (e.campaignId !== campaignId || ids.has(e.eventId)) continue;
-        ids.add(e.eventId);
+        if (e.campaignId !== campaignId) continue;
+        const known = ids.get(e.eventId);
+        if (known) {
+          if (known.timestamp == null && e.timestamp != null) { known.timestamp = e.timestamp; patched++; }
+          continue;
+        }
+        ids.set(e.eventId, e);
         state.events.push(e);
         if (e.wallet && (e.type === "claim" || e.type === "courier-delivery")) ensureProperty(e.wallet, e.roundId ?? 0);
         added++;
       }
-      if (added) {
-        state.events.sort(compareEvents);
-        save();
-      }
+      if (added) state.events.sort(compareEvents);
+      if (added || patched) save();
       return added;
     },
     /**
