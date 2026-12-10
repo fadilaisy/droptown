@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, custom, encodeAbiParameters, getAddress, http, isAddress, keccak256, parseAbi, parseEventLogs, parseSignature, parseUnits, zeroAddress } from "viem";
+import { createPublicClient, createWalletClient, custom, encodeAbiParameters, getAddress, http, isAddress, keccak256, parseAbi, parseEventLogs, parseSignature, parseUnits, parseEther, zeroAddress } from "viem";
 import { aevum, RPC_URL } from "./aevum.js";
 import artifact from "./organizer-vault.json";
 
@@ -53,6 +53,14 @@ async function safeWallet(provider, account) {
   if (!active || getAddress(active) !== getAddress(account)) throw Error("Switch to the wallet shown for this step.");
   if (Number(await provider.request({ method: "eth_chainId" })) !== 44005 || await pc.getChainId() !== 44005) throw Error("Switch to QDay Aevum Testnet (44005).");
   return createWalletClient({ chain: aevum, transport: custom(provider), account });
+}
+export async function courierFunded(courier) {
+  return (await pc.getBalance({ address: getAddress(courier) })) >= parseEther("0.001");
+}
+export async function sendCourierGas(provider, account, courier) {
+  const wallet = await safeWallet(provider, account);
+  if (await courierFunded(courier)) throw Error("Courier already has testnet gas. Use Check gas balance to continue.");
+  return wallet.sendTransaction({ to: getAddress(courier), value: parseEther("0.01"), type: "legacy" });
 }
 export async function sendDeploy(provider, account, mayors, total) {
   const wallet = await safeWallet(provider, account);

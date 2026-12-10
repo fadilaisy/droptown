@@ -17,7 +17,7 @@ import { courierPath, callCourier } from "../src/web-http.js";
 
 const organizerPaths = new Set(["/organizer/config", "/organizer/prepare", "/organizer/publish"]);
 function courierSigner() {
-    let key = String(process.env.COURIER_KEY ?? "").trim();
+    let key = String((process.env.VAULT ? process.env.COURIER_KEY : process.env.WALLET_FLOW_COURIER_KEY ?? process.env.COURIER_KEY) ?? "").trim();
   if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) key = key.slice(1,-1).trim();
   if (!key) throw Error("Courier signer is not configured for this deployment.");
   if (!/^(?:0x)?[0-9a-f]{64}$/i.test(key)) throw Error("A dedicated testnet Courier signer is required.");

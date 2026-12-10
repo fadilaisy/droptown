@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatUnits, getAddress, isAddress } from "viem";
 import { COURIER_URL, txUrl, addressUrl } from "../../lib/aevum";
-import { addresses, parseRecipients, walletProvider, connect, switchToAevum, sendDeploy, sendFund, sendProposal, proposal, approve, receipt, proposalId, signOperator, verifyApprovalVault } from "../../lib/organizer.mjs";
+import { addresses, parseRecipients, walletProvider, connect, switchToAevum, sendDeploy, sendFund, sendProposal, proposal, approve, receipt, proposalId, signOperator, verifyApprovalVault, courierFunded, sendCourierGas } from "../../lib/organizer.mjs";
 import styles from "./organize.module.css";
 
 const empty = { receipts: [], approveHashes: {} };
@@ -22,7 +22,7 @@ function readable(e) {
   if (e.name === "WaitForTransactionReceiptTimeoutError" || /timed out/i.test(e.shortMessage || e.message)) return "The network hasn’t confirmed yet. Check the existing transaction before trying again.";
   return e.shortMessage || e.message || "This step could not complete.";
 }
-const titles = { deploy: "Create vault", fund: "Fund vault", round: "Propose round", courier: "Propose Courier", "approve-round": "Approve round", "approve-courier": "Approve Courier", external: "Approve proposal" };
+const titles = { "courier-gas":"Fund Courier gas", deploy: "Create vault", fund: "Fund vault", round: "Propose round", courier: "Propose Courier", "approve-round": "Approve round", "approve-courier": "Approve Courier", external: "Approve proposal" };
 
 export default function Organizer() {
   const [mode,setMode]=useState(null),[config,setConfig]=useState(null),[account,setAccount]=useState(""),[chain,setChain]=useState(0);
@@ -72,7 +72,7 @@ export default function Organizer() {
       const mayors=addresses([config.owner,input.mayor2,input.mayor3]);
       const entries=parseRecipients(input.recipients);
       const bundle=await api("prepare",{ entries });
-      save({...empty, ...bundle, mayors, entries, owner:config.owner, courierAddress:config.courier });
+      const courierReady=await courierFunded(config.courier); save({...empty, ...bundle, mayors, entries, owner:config.owner, courierAddress:config.courier, courierReady });
     });
   }
   async function settle(snapshot, kind, pending) {
@@ -86,7 +86,8 @@ export default function Organizer() {
     if (kind==="deploy") {
       if(!r.contractAddress) throw Error("Unexpected deployment receipt. Don’t deploy again.");
       Object.assign(next,{vault:r.contractAddress, deployHash:pending.hash, block:r.blockNumber.toString()});
-    } else if (kind==="fund") next.funded=true;
+    } else if (kind==="courier-gas") next.courierReady=true;
+    else if (kind==="fund") next.funded=true;
     else if (kind==="round" || kind==="courier") next[kind]=proposalId(r,snapshot.vault);
     else if (kind.startsWith("approve-")) {
       const key=kind.slice(8);
@@ -138,7 +139,7 @@ export default function Organizer() {
   const pending=draft.pending && (!external || draft.pending.kind==="external" && draft.pending.id===external.id && matches(draft.pending.vault,external.vault)) ? draft.pending : null;
   const walletButton=!account ? b("Connect MetaMask",join) : chain!==44005 ? b("Switch to Aevum Testnet",()=>act("Switching networks",async()=>{const w=getWallet();await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));})) : null;
   const isOrganizer=mode==="organize";
-  const next=!draft.root?"review":!draft.vault?"deploy":!draft.funded?"fund":draft.round==null?"round":draft.courier==null?"courier":!draft.approved?"approval":!draft.published?"publish":"done";
+  const next=!draft.root?"review":!draft.vault&&!draft.courierReady?"gas":!draft.vault?"deploy":!draft.funded?"fund":draft.round==null?"round":draft.courier==null?"courier":!draft.approved?"approval":!draft.published?"publish":"done";
 
   return <main className={styles.wrap}>
     <nav><a href={config ? "/city" : "/"}>DropTown</a><span>Aevum testnet · 44005</span></nav>
@@ -174,6 +175,10 @@ export default function Organizer() {
         </form> : <>
           <p className={styles.summary}><strong>{amount(draft.total)}</strong><span>{draft.entries.length} {draft.entries.length===1 ? "recipient" : "recipients"} · 7-day claim window</span></p>
           {draft.vault && <p>Vault: <a target="_blank" rel="noreferrer" href={addressUrl(draft.vault)}><code>{draft.vault}</code></a></p>}
+          {next==="gas" && <><h2>Fund the Courier’s testnet gas</h2><p>This is a one-time 0.01 tQDAY transfer to the hosted service wallet. Courier uses this gas so claimers don’t have to pay.</p>
+            <p>Service wallet: <a href={addressUrl(draft.courierAddress)} target="_blank" rel="noreferrer"><code>{draft.courierAddress}</code></a></p>
+            {b("Send 0.01 tQDAY in MetaMask",()=>tx("courier-gas",()=>sendCourierGas(getWallet(),draft.owner,draft.courierAddress)),!ready)}{" "}
+            {b("Check gas balance",()=>act("Checking Courier gas",async()=>{if(await courierFunded(draft.courierAddress)) save({...draft,courierReady:true}); else setNotice("Courier still needs at least 0.001 tQDAY.");}))}</>}
           {next==="deploy" && <><h2>Create the vault</h2><p>One testnet transaction creates the vault. It does not move tUSD8.</p>{b("Deploy vault in MetaMask",()=>tx("deploy",()=>sendDeploy(getWallet(),draft.owner,draft.mayors,draft.total)),!ready)} {b("Edit plan",()=>save(empty))}</>}
           {next==="fund" && <><h2>Fund the vault</h2><p>MetaMask asks for one authorization limited to this vault and this amount, then one transaction. No open-ended spending allowance.</p>{b("Fund "+amount(draft.total),()=>tx("fund",()=>sendFund(getWallet(),draft.owner,draft.vault,draft.total)),!ready)}</>}
           {next==="round" && <><h2>Propose the round</h2><p>This records the approved recipient list. A second Mayor must approve before claims can open.</p>{b("Propose round",()=>tx("round",()=>sendProposal(getWallet(),draft.owner,draft,"round",draft.courierAddress)),!ready)}</>}

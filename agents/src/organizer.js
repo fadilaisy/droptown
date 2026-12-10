@@ -93,9 +93,10 @@ export async function organizerRoute(request, { publicClient, owner, courier, by
     const args = decodeAbiParameters(vaultAbi.find(x => x.type === "constructor").inputs, "0x" + tx.input.slice(bytecode.length));
     if (!same(args?.[0], TUSD8) || !same(args?.[1], owner) || !same(args?.[2]?.[0], owner)) throw known("Vault constructor does not match the testnet configuration.");
     const read = (functionName, args) => publicClient.readContract({ address: getAddress(vault), abi: vaultAbi, functionName, args });
-    const [round, chainRound, grant, head, paused] = await Promise.all([
-      read("currentRound"), read("rounds", [1n]), read("couriers", [getAddress(courier)]), publicClient.getBlock(), read("paused"),
+    const [round, chainRound, grant, head, paused, gas] = await Promise.all([
+      read("currentRound"), read("rounds", [1n]), read("couriers", [getAddress(courier)]), publicClient.getBlock(), read("paused"), publicClient.getBalance({ address: getAddress(courier) }),
     ]);
+    if (gas < 1000000000000000n) throw known("Courier needs at least 0.001 testnet tQDAY before publishing.");
     const [chainRoot, chainTotal, , deadline] = chainRound;
     const [cap, spent, perClaim, expiry] = grant;
     const total = BigInt(claims.total);

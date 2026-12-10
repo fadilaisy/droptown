@@ -42,7 +42,7 @@ try {
   await page.route("**/rpc-test.qday.info/**",async route=>{
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type"}});
     const x=route.request().postDataJSON();
-    const result= x.method==="eth_chainId"?"0xabe5":x.method==="eth_getBalance"?"0x100000":x.method==="eth_call"?encodeAbiParameters([{type:"uint256"}],[5000000n]):null;
+    const result= x.method==="eth_chainId"?"0xabe5":x.method==="eth_getBalance"?"0x2386f26fc10000":x.method==="eth_call"?encodeAbiParameters([{type:"uint256"}],[5000000n]):null;
     return route.fulfill({json:{jsonrpc:"2.0",id:x.id,result},headers:{"access-control-allow-origin":"*"}});
   });
   await page.goto(home+"/organize");
