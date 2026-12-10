@@ -30,9 +30,9 @@ const lc = (a) => String(a).toLowerCase();
 export const reportRound = (report) => Number(report?.round ?? process.env.ROUND ?? 1);
 
 /** Same shape as the appeal store. Pass no file for an in-memory store (tests). */
-export function createReviewStore(file) {
+export function createReviewStore(file, initial) {
   const load = () => (file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { decisions: [] });
-  let data = load();
+  let data = initial ? { decisions: structuredClone(initial) } : load();
   const save = () => {
     if (!file) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });

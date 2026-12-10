@@ -21,6 +21,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@openzeppelin/merkle-tree": "^1.0.8",
+    "postgres": "3.4.8",
     "viem": "^2.58.8"
   },
   "devDependencies": {

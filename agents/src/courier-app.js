@@ -30,16 +30,17 @@ export function createCourierApp(d) {
   const { courier: c, loadClaims, loadReport, appeals, reviews, mayors, ctx, cityFeed, cityStore, explorer = "", saveClaims } = d;
   const nonces = d.nonces ?? createNonceStore();
   const limits = { read: 120, write: 10, ...(d.limits ?? {}) }; // per IP per minute
-  const hits = new Map();
+  const hits = d.hits ?? new Map();
   let eligibilityNote = null;
 
   function limited(ip, method) {
     const key = `${ip}:${method === "POST" ? "w" : "r"}`;
     const t = Date.now();
     const arr = (hits.get(key) ?? []).filter((x) => t - x < 60_000);
+    if (arr.length >= (method === "POST" ? limits.write : limits.read)) return true;
     arr.push(t);
     hits.set(key, arr);
-    return arr.length > (method === "POST" ? limits.write : limits.read);
+    return false;
   }
 
   /** One consistent view of the open round: chain state, claim list, Scout report. */
