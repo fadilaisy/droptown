@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+import { bytecode } from "../src/organizer-bytecode.js";
 import { currentWalletLaunch, organizerRoute } from "../src/organizer.js";
 import { getAddress, createWalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -14,7 +14,7 @@ import { vaultAbi } from "../src/vault.js";
 import { db, withCampaign } from "../src/vercel-db.js";
 import { courierPath, callCourier } from "../src/web-http.js";
 
-const { bytecode } = createRequire(import.meta.url)("../src/abi/OrganizerCreationCode.json");
+
 const organizerPaths = new Set(["/organizer/config", "/organizer/prepare", "/organizer/publish"]);
 function courierSigner() {
   const key = String(process.env.COURIER_KEY ?? "").trim();

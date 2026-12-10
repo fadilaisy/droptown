@@ -5,7 +5,7 @@ import { vaultAbi } from "../src/vault.js";
 import { encodeAbiParameters, decodeAbiParameters } from "viem";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const artifact = require("../src/abi/OrganizerCreationCode.json");
+import { bytecode } from "../src/organizer-bytecode.js";
 const clientArtifact = require("../../web/lib/organizer-vault.json");
 const signer = privateKeyToAccount("0x" + "11".repeat(32));
 const another = privateKeyToAccount("0x" + "22".repeat(32));
@@ -13,7 +13,7 @@ const third = privateKeyToAccount("0x" + "33".repeat(32));
 const vault = "0x0000000000000000000000000000000000000004";
 const HASH = "0x" + "23".repeat(32);
 const entries = [{ address: another.address, amount: "100000" },{ address: third.address, amount:"200000" }];
-const ctx = { owner: signer.address, courier: another.address, bytecode: artifact.bytecode, publicClient: {} };
+const ctx = { owner: signer.address, courier: another.address, bytecode: bytecode, publicClient: {} };
 const req = (path, data) => new Request("https://courier.example/organizer/" + path, data === undefined ? undefined : { method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data) });
 
 describe("organizer first-round setup",()=>{
@@ -43,7 +43,7 @@ describe("organizer first-round setup",()=>{
     expect((await organizerRoute(req("publish",{vault,deployHash:HASH,signature:ownerSignature,entries:changed,expires}),ctx)).status).toBe(403);
   });
   it("uses the same exact deployable contract in browser and Courier checks",()=>{
-    expect(clientArtifact.bytecode).toBe(artifact.bytecode);
+    expect(clientArtifact.bytecode).toBe(bytecode);
     expect(clientArtifact.abi).toEqual(vaultAbi);
     const ctor=vaultAbi.find(x=>x.type==="constructor");
     const args=[another.address,signer.address,[signer.address,another.address,third.address]];
