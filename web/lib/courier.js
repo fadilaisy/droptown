@@ -39,7 +39,18 @@ export const loadPending = () => {
 export const clearPending = () => localStorage.removeItem(KEY);
 
 // Scout accountability
+// Public: neutral status and whether the wallet can appeal. Never the reason.
 export const scoutInfo = (address) => call(`/scout/${address}`);
+/** Private: the wallet's own case (Scout's reason, its appeal) after a free CaseView signature. */
+export const caseView = (payload) =>
+  call("/case", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+/** Same typed data as agents/src/privacy.js. Signing is free and moves no money. */
+export const caseViewTypedData = ({ wallet, deadline }) => ({
+  domain: { name: "DropCity Scout", version: "1", chainId: 44005 },
+  types: { CaseView: [{ name: "wallet", type: "address" }, { name: "deadline", type: "uint256" }] },
+  primaryType: "CaseView",
+  message: { wallet, deadline: BigInt(deadline) },
+});
 export const scoutStats = () => call("/scout/stats");
 export const sendAppeal = (payload) =>
   call("/appeal", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
