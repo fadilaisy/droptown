@@ -52,6 +52,10 @@ describe.skipIf(!hasAnvil)("testnet-path script (rehearsal)", () => {
     expect(run.bytecodeMatch).toBe(true);
     expect(run.claimerTusd8).toBe("100000");
     expect(run.claimerGasSpent).toBe("0");
+    // The runbook bug: Courier must outlive round 1's deadline so round 2 can be opened and renewed.
+    expect(BigInt(run.courierExpiry)).toBeGreaterThan(BigInt(run.roundDeadline));
+    expect(fs.existsSync(new URL("../out/round1/scout-candidates.json", import.meta.url))).toBe(true);
+    expect(fs.existsSync(new URL("../out/round1/claims.json", import.meta.url))).toBe(true);
     expect(out).toContain("| Step | Tx |");
   }, 60_000);
 });

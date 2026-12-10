@@ -31,7 +31,9 @@ Plan (needs the owner's approval before any step that sends a transaction):
   Round 1  node scripts/testnet-path.js            deploy/fund, approve root (2 of 3), Courier relays a gasless claim
   Round 2  node src/next-round-cli.js ...          returning + new wallets, Scout re-check (no tx)
            node src/merkle-cli.js ...              round 2 list (no tx)
-           node src/mayor.js propose-round / approve   2 of 3 Mayors (tx)
+           node scripts/fund-vault.js             refill if needed (tx)
+           node src/mayor.js propose-round / approve   open round 2 (tx)
+           node src/mayor.js propose-courier / approve renew Courier (tx, required)
            Courier relays round 2 claims           (tx paid by Courier)
   Evidence curl $COURIER/city/evolution and /city/replay?round=1 ; tx hashes into README from out/testnet-run.json
 No transaction was sent by this preflight.`);

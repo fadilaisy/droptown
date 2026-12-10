@@ -25,17 +25,29 @@ function byChain(a, b) {
   return (a.block ?? Infinity) - (b.block ?? Infinity) || (a.log ?? Infinity) - (b.log ?? Infinity);
 }
 
-/** Where round N's history ends: the first round-open of a later round (block and time), or null. */
+/**
+ * Where round N's history ends: the first round-open of a later round. Chain position is block + log
+ * index, because a round can open in the same block as a claim for the old round.
+ */
 export function roundCut(events, round) {
   const next = events.filter((e) => e.type === "round-open" && e.roundId > round).sort(byChain)[0];
-  return next ? { block: next.block ?? null, timestamp: next.timestamp ?? null } : null;
+  return next ? { block: next.block ?? null, log: next.log ?? null, timestamp: next.timestamp ?? null } : null;
 }
 
-/** Was this event recorded before the cut? Events we cannot place are left out of history. */
+/**
+ * Was this event recorded before the cut? Events we cannot place are left out of history.
+ * Same-block events are ordered by log index: a claim logged before RoundActivated is round N's.
+ */
 function beforeCut(e, round, cut) {
   if (e.roundId != null) return e.roundId <= round;
   if (!cut) return true;
-  if (e.block != null && cut.block != null) return e.block < cut.block;
+  if (e.block != null && cut.block != null) {
+    if (e.block !== cut.block) return e.block < cut.block;
+    if (e.log != null && cut.log != null) return e.log < cut.log;
+    // Same block but no log index on one side: use time only when both events are placed.
+    if (e.timestamp != null && cut.timestamp != null) return e.timestamp < cut.timestamp;
+    return false;
+  }
   if (e.timestamp != null && cut.timestamp != null) return e.timestamp < cut.timestamp;
   return false;
 }

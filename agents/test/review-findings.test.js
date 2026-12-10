@@ -8,7 +8,7 @@ import { syncEligibility } from "../src/city-sync.js";
 import { scoutIndex } from "../src/scout-state.js";
 import { buildSnapshot } from "../src/city.js";
 import { createAppealStore, submitAppeal, appealTypedData } from "../src/appeals.js";
-import { verifyCaseView, verifyMayorView, caseViewTypedData, mayorViewTypedData, publicCitySnapshot, publicScoutView, privateCaseView } from "../src/privacy.js";
+import { verifyCaseView, verifyMayorView, caseViewTypedData, mayorViewTypedData, createNonceStore, campaignOf, publicCitySnapshot, publicScoutView, privateCaseView } from "../src/privacy.js";
 
 const W = (ch) => "0x" + ch.repeat(40);
 const A = W("a"), B = W("b");
@@ -112,36 +112,45 @@ describe("finding 4: public endpoints stay neutral, details need a signature", (
     const text = JSON.stringify(pub);
     expect(text).not.toMatch(/Funded by|Needs review|farm|score|band|flagged|sybil/i);
     expect(pub.wallets.find((w) => w.address === B).status).toBe("under review");
-    expect(pub.wallets.find((w) => w.address === wallet.address.toLowerCase()).status).toBe("not eligible this round");
+    // a flagged wallet is not listed at all: being listed as "not eligible" would reveal that Scout flagged it\n    expect(pub.wallets.find((w) => w.address === wallet.address.toLowerCase())).toBeUndefined();
   });
 
-  it("tells anyone only a neutral status and whether the wallet can appeal", () => {
-    const v = publicScoutView({ address: wallet.address, round: 1, scout, appeal: null, onList: false });
-    expect(v).toMatchObject({ status: "not eligible this round", canAppeal: true });
-    expect(JSON.stringify(v)).not.toMatch(/Funded by/);
+  it("tells anyone only eligible or not eligible: no appeal right, status or window", () => {
+    const flagged = publicScoutView({ address: wallet.address, round: 1, scout, onList: false });
+    const stranger = publicScoutView({ address: other.address, round: 1, scout, onList: false });
+    expect(flagged).toEqual(stranger); // a flagged wallet looks the same as an unknown one
+    expect(flagged).toEqual({ round: 1, status: "not eligible this round" });
   });
 
-  it("shows the reason only to the wallet that signed", async () => {
+  const nonce = (n) => "0x" + n.toString(16).padStart(64, "0");
+  const ctx = { chainId: 44005, vault: "0x" + "ab".repeat(20), campaign: campaignOf({ chainId: 44005, vault: "0x" + "ab".repeat(20) }) };
+
+  it("shows the reason, appeal right and appeal only to the wallet that signed", async () => {
     const deadline = now + 300;
-    const signature = await wallet.signTypedData(caseViewTypedData({ wallet: wallet.address, deadline }));
-    const who = await verifyCaseView({ wallet: wallet.address, deadline, signature }, { now });
-    expect(privateCaseView({ address: who, round: 1, scout, appeal: { status: "open", signature: "0xsig", reason: "mine" } })).toMatchObject({ reason: /Funded by/, appeal: { status: "open", reason: "mine" } });
-    expect(JSON.stringify(privateCaseView({ address: who, round: 1, scout, appeal: { status: "open", signature: "0xsig" } }))).not.toMatch(/0xsig/);
-    const forged = await other.signTypedData(caseViewTypedData({ wallet: wallet.address, deadline }));
-    await expect(verifyCaseView({ wallet: wallet.address, deadline, signature: forged }, { now })).rejects.toMatchObject({ status: 401 });
-    await expect(verifyCaseView({ wallet: wallet.address, deadline: now - 1, signature }, { now })).rejects.toMatchObject({ status: 401 });
-    await expect(verifyCaseView({ wallet: wallet.address, deadline: now + 3600, signature }, { now })).rejects.toMatchObject({ status: 400 });
+    const nonces = createNonceStore();
+    const signature = await wallet.signTypedData(caseViewTypedData({ ctx, wallet: wallet.address, round: 1, nonce: nonce(1), deadline }));
+    const body = { wallet: wallet.address, round: 1, nonce: nonce(1), deadline, signature };
+    const who = await verifyCaseView(body, { ctx, round: 1, nonces, now });
+    const view = privateCaseView({ address: who, round: 1, scout, appeal: null });
+    expect(view).toMatchObject({ restricted: true, reason: /Funded by/, canAppeal: true, appealStatus: null });
+    const withAppeal = privateCaseView({ address: who, round: 1, scout, appeal: { status: "open", signature: "0xsig", reason: "mine" } });
+    expect(withAppeal).toMatchObject({ canAppeal: false, appealStatus: "open", appeal: { reason: "mine" } });
+    expect(JSON.stringify(withAppeal)).not.toMatch(/0xsig/);
+    const forged = await other.signTypedData(caseViewTypedData({ ctx, wallet: wallet.address, round: 1, nonce: nonce(2), deadline }));
+    await expect(verifyCaseView({ ...body, nonce: nonce(2), signature: forged }, { ctx, round: 1, nonces, now })).rejects.toMatchObject({ status: 401 });
+    await expect(verifyCaseView({ ...body, deadline: now - 1 }, { ctx, round: 1, nonces, now })).rejects.toMatchObject({ status: 401 });
+    await expect(verifyCaseView({ ...body, deadline: now + 3600 }, { ctx, round: 1, nonces, now })).rejects.toMatchObject({ status: 400 });
   });
 
   it("shows review and appeal details only to a Mayor", async () => {
     const deadline = now + 300;
-    const sig = await mayor.signTypedData(mayorViewTypedData({ mayor: mayor.address, deadline }));
-    await expect(verifyMayorView({ mayor: mayor.address, deadline, signature: sig }, { mayors: [mayor.address], now })).resolves.toBe(mayor.address.toLowerCase());
-    const sig2 = await other.signTypedData(mayorViewTypedData({ mayor: other.address, deadline }));
-    await expect(verifyMayorView({ mayor: other.address, deadline, signature: sig2 }, { mayors: [mayor.address], now })).rejects.toMatchObject({ status: 403 });
+    const nonces = createNonceStore();
+    const sig = await mayor.signTypedData(mayorViewTypedData({ ctx, mayor: mayor.address, round: 1, nonce: nonce(3), deadline }));
+    await expect(verifyMayorView({ mayor: mayor.address, round: 1, nonce: nonce(3), deadline, signature: sig }, { ctx, round: 1, nonces, mayors: [mayor.address], now })).resolves.toBe(mayor.address.toLowerCase());
+    const sig2 = await other.signTypedData(mayorViewTypedData({ ctx, mayor: other.address, round: 1, nonce: nonce(4), deadline }));
+    await expect(verifyMayorView({ mayor: other.address, round: 1, nonce: nonce(4), deadline, signature: sig2 }, { ctx, round: 1, nonces, mayors: [mayor.address], now })).rejects.toMatchObject({ status: 403 });
   });
 });
-
 describe("finding 5: the appeal list follows the report on disk", () => {
   it("lets a wallet flagged after start appeal, using the report it was flagged in", async () => {
     const acct = privateKeyToAccount("0x" + "44".repeat(32));

@@ -142,6 +142,19 @@ describe("city evolution", () => {
     expect(JSON.stringify(s.snapshot())).toBe(before);
   });
 
+  it("keeps same-block events that were logged before the next round opened", () => {
+    const events = [
+      { type: "round-open", roundId: 1, block: 3, log: 0, timestamp: 10, source: "chain", payload: {} },
+      { type: "courier-set", roundId: null, block: 25, log: 0, timestamp: 100, source: "chain", payload: {} },
+      { type: "round-open", roundId: 2, block: 25, log: 1, timestamp: 100, source: "chain", payload: {} },
+      { type: "courier-revoked", roundId: null, block: 25, log: 2, timestamp: 100, source: "chain", payload: {} },
+    ];
+    const r1 = evolve({ mode: "replay", events, properties: [], uptoRound: 1 });
+    expect(r1.foundation).toMatchObject({ courierAuthorized: true, courierRevoked: false });
+    const live = evolve({ mode: "live", events, properties: [] });
+    expect(live.foundation).toMatchObject({ courierAuthorized: false, courierRevoked: true });
+  });
+
   it("marks simulation output as simulated", () => {
     const sim = evolve({ mode: "simulation", events: [], properties: [] });
     expect(sim).toMatchObject({ simulated: true, readOnly: true });
