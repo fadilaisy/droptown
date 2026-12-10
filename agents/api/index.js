@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { currentWalletLaunch, organizerRoute } from "../src/organizer.js";
 import { getAddress, createWalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { aevum, transport, publicClient as makePublic, requireChain, EXPLORER } from "../src/config.js";
@@ -12,11 +14,14 @@ import { vaultAbi } from "../src/vault.js";
 import { db, withCampaign } from "../src/vercel-db.js";
 import { courierPath, callCourier } from "../src/web-http.js";
 
+const { bytecode } = createRequire(import.meta.url)("../src/abi/OrganizerCreationCode.json");
+const organizerPaths = new Set(["/organizer/config", "/organizer/prepare", "/organizer/publish"]);
 let runtime;
 async function initialize() {
-  const vault = getAddress(process.env.VAULT);
-  if (!/^[1-9][0-9]*$/.test(process.env.VAULT_FROM_BLOCK ?? "")) throw Error("VAULT_FROM_BLOCK required");
-  const fromBlock = BigInt(process.env.VAULT_FROM_BLOCK);
+  const registered = process.env.VAULT ? null : await currentWalletLaunch();
+  const vault = getAddress(process.env.VAULT ?? registered?.vault);
+  const block = process.env.VAULT_FROM_BLOCK ?? registered?.deploy_block; if (!/^[1-9][0-9]*$/.test(block ?? "")) throw Error("VAULT_FROM_BLOCK required");
+  const fromBlock = BigInt(block);
   const publicClient = makePublic();
   const chainId = await publicClient.getChainId();
   requireChain(chainId);
@@ -33,6 +38,13 @@ const error = (message, status) => Response.json({ error: message }, { status, h
 export default {
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (organizerPaths.has(path)) {
+      try {
+        if (!process.env.ORGANIZER_ADDRESS || process.env.VAULT) return error("Wallet setup is not enabled for this deployment.", 503);
+        const signer = privateKeyToAccount(process.env.COURIER_KEY);
+        return await organizerRoute(request, { publicClient: makePublic(), owner: process.env.ORGANIZER_ADDRESS, courier: signer.address, bytecode, manualVault: process.env.VAULT });
+      } catch { return error("Wallet setup is temporarily unavailable.", 503); }
+    }
     if (!courierPath(path)) return error("not found", 404);
     if (!["GET", "POST", "OPTIONS"].includes(request.method)) return error("method not allowed", 405);
     if (request.method === "OPTIONS") return new Response(null, {

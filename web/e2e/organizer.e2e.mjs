@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { encodeAbiParameters } from "viem";
+const home = process.env.WEB_URL || "http://localhost:3000";
+const owner="0x0000000000000000000000000000000000000001";
+const second="0x0000000000000000000000000000000000000002";
+const third="0x0000000000000000000000000000000000000003";
+const recipient="0x0000000000000000000000000000000000000004";
+const root="0x"+"aa".repeat(32);
+const hash="0x"+"bb".repeat(32);
+const browser=await chromium.launch(process.env.BROWSER_CHANNEL ? {channel:process.env.BROWSER_CHANNEL} : {});
+try {
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.addInitScript(({owner,second,hash})=>{
+    let account, chain="0x1", reject=true;
+    const listeners = new Map();
+    const emit=(type,data)=>listeners.get(type)?.(data);
+    window.walletCalls=[];
+    window.switchTestAccount=()=>{account=second;emit("accountsChanged",[account]);};
+    window.acceptTestDeploy=()=>{reject=false;};
+    window.ethereum={
+      isMetaMask:true,
+      on:(t,f)=>listeners.set(t,f),removeListener:t=>listeners.delete(t),
+      request:async ({method,params})=>{
+        walletCalls.push({method,params});
+        if(method==="eth_accounts")return account?[account]:[];
+        if(method==="eth_requestAccounts"){ account=owner; return [owner]; }
+        if(method==="eth_chainId")return chain;
+        if(method==="wallet_switchEthereumChain"){ chain=params[0].chainId;emit("chainChanged",chain);return null; }
+        if(method==="eth_sendTransaction"){if(reject)throw {code:4001,message:"User rejected request"};return hash;}
+        throw Error("Unexpected wallet method: "+method);
+      },
+    };
+  },{owner,second,hash});
+  await page.route("**/organizer/**",async route=>{
+    const kind=new URL(route.request().url()).pathname.split("/").at(-1);
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"content-type"}});
+    if(kind==="config")return route.fulfill({json:{owner,courier:third,chainId:44005},headers:{"access-control-allow-origin":"*"}});
+    assert.equal(kind,"prepare"); assert.deepEqual(route.request().postDataJSON().entries,[{address:recipient,amount:"100000"}]);
+    return route.fulfill({json:{root,total:"100000",max:"100000"},headers:{"access-control-allow-origin":"*"}});
+  });
+  await page.route("**/rpc-test.qday.info/**",async route=>{
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type"}});
+    const x=route.request().postDataJSON();
+    const result= x.method==="eth_chainId"?"0xabe5":x.method==="eth_getBalance"?"0x100000":x.method==="eth_call"?encodeAbiParameters([{type:"uint256"}],[5000000n]):null;
+    return route.fulfill({json:{jsonrpc:"2.0",id:x.id,result},headers:{"access-control-allow-origin":"*"}});
+  });
+  await page.goto(home+"/organize");
+  await page.getByRole("heading",{name:"Set up a drop"}).waitFor();
+  await page.getByRole("button",{name:"Connect MetaMask"}).click();
+  assert(await page.getByRole("button",{name:"Review round"}).isDisabled());
+  await page.getByRole("button",{name:"Switch to Aevum Testnet"}).click();
+  await page.getByLabel("Mayor B’s public address").fill(second);
+  await page.getByLabel("Mayor C’s public address").fill(third);
+  await page.getByLabel("Approved recipients and amounts").fill(recipient+", 0.1");
+  await page.getByRole("button",{name:"Review round"}).click();
+  const deploy=page.getByRole("button",{name:"Deploy vault in MetaMask"});
+  await deploy.waitFor();
+  assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="eth_sendTransaction").length),0);
+  await deploy.click();
+  await page.getByRole("alert").filter({hasText:/declined/i}).waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("droptown:organizer:v1")).pending),undefined);
+  await page.evaluate(()=>switchTestAccount());
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(x=>x.textContent==="Deploy vault in MetaMask"&&x.disabled));
+  assert.equal(await page.locator("input[type=password]").count(),0);
+  console.log("Organizer browser smoke passed: mobile layout, explicit MetaMask action, network switch, rejection, and wrong-account guard.");
+} finally { await browser.close(); }
+
