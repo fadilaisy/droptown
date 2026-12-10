@@ -17,3 +17,87 @@ jobs:
       - name: Agents (unit + anvil end-to-end)
         working-directory: agents
         run: npm ci && npm test
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Agents deps (the browser test serves real agents/src output)
+        working-directory: agents
+        run: npm ci
+      - name: Web build
+        working-directory: web
+        env: { NEXT_PUBLIC_COURIER_URL: "http://localhost:8799", NEXT_TELEMETRY_DISABLED: "1" }
+        run: npm ci && npx next build
+      - name: Browser end-to-end (city, phone sheet, private case view)
+        working-directory: web
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          mkdir -p e2e/shots
+          npx next start -p 3000 &
+          for i in $(seq 60); do curl -sf http://localhost:3000/city > /dev/null && break; sleep 1; done
+          node e2e/p0.e2e.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: p0-screenshots, path: web/e2e/shots, if-no-files-found: ignore }
+  # Real local chain, real Courier, real signatures: no stub, no testnet writes.
+  web-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Contracts build
+        working-directory: contracts
+        run: forge build
+      - name: Agents deps
+        working-directory: agents
+        run: npm ci
+      - name: Web build
+        working-directory: web
+        env:
+          NEXT_PUBLIC_COURIER_URL: "http://127.0.0.1:8787"
+          NEXT_PUBLIC_RPC_URL: "http://127.0.0.1:8545"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm ci && npx next build
+      - name: Playwright
+        working-directory: web
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          mkdir -p e2e/shots
+      - name: Start anvil (local chain 44005)
+        run: nohup anvil --chain-id 44005 --hardfork shanghai --silent > /tmp/anvil.log 2>&1 &
+      - name: Deploy round 1 and start the real Courier
+        working-directory: agents
+        env:
+          AEVUM_RPC_URL: "http://127.0.0.1:8545"
+        run: |
+          for i in $(seq 30); do cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && break; sleep 1; done
+          ADDRS=$(node -e "const {privateKeyToAccount}=require('viem/accounts');const a=Array.from({length:20},(_,i)=>privateKeyToAccount('0x'+(0xa0+i).toString(16).repeat(32)).address);a.push(privateKeyToAccount('0x'+'ab'.repeat(32)).address);process.stdout.write(a.join(' '))")
+          node scripts/local-demo.js $ADDRS
+          set -a; . out/local.env; set +a
+          echo "VAULT=$VAULT" >> "$GITHUB_ENV"
+          echo "MAYOR2_KEY=$MAYOR2_KEY" >> "$GITHUB_ENV"
+          echo "AEVUM_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
+          echo "COURIER_URL=http://127.0.0.1:8787" >> "$GITHUB_ENV"
+          nohup env CITY_STORE=out/city-store.ci.json APPEALS_FILE=out/appeals.ci.json SCOUT_REPORT=out/scout-report.json VAULT_FROM_BLOCK=0 PORT=8787 node src/courier.js > /tmp/courier.log 2>&1 &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8787/health >/dev/null && break; sleep 1; done
+      - name: Start web
+        working-directory: web
+        run: nohup npx next start -p 3000 > /tmp/web.log 2>&1 &
+      - name: Browser e2e against the local chain and Courier
+        working-directory: web
+        env:
+          BASE_URL: "http://127.0.0.1:3000"
+          COURIER_URL: "http://127.0.0.1:8787"
+        run: |
+          for i in $(seq 60); do curl -sf http://127.0.0.1:3000/city >/dev/null && break; sleep 1; done
+          node e2e/claim.e2e.mjs
+          node e2e/city.e2e.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: chain-e2e-screenshots, path: web/e2e/shots, if-no-files-found: ignore }

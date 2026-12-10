@@ -60,7 +60,10 @@ export function buildSnapshot({ events, claims, scout = {}, state, courier, vaul
     };
   });
 
-  const revoked = events.some((e) => e.kind === "courier-revoked" && courier && e.courier === lc(courier)) || BigInt(state.expiry) === 0n;
+  // The latest set/revoke for this Courier decides (code review finding 6): a revoke followed by
+  // a new CourierSet means it is authorized again. Chain state (expiry 0) still wins.
+  const last = courier ? events.filter((e) => (e.kind === "courier-revoked" || e.kind === "courier-set") && e.courier === lc(courier)).at(-1) : null;
+  const revoked = last?.kind === "courier-revoked" || BigInt(state.expiry) === 0n;
   const count = (st) => wallets.filter((w) => w.status === st).length;
   return {
     chainId: 44005,

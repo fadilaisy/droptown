@@ -10,7 +10,8 @@
 //   CLAIMER_KEY   needs NOTHING (proves the claim is gasless)
 //   MAYOR_2       address only (third Mayor, not needed for 2-of-3)
 // Optional: VAULT (reuse a deployed vault), TREASURY, AMOUNT (default 100000 = 0.1 tUSD8),
-//           EXTRA_RECIPIENTS=0x..,0x.. , ROUND_HOURS (default 168), TOKEN (tests only).
+//           EXTRA_RECIPIENTS=0x..,0x.. , ROUND_HOURS (default 168),
+//           COURIER_HOURS (default ROUND_HOURS + 24: time to open and fund round 2), TOKEN (tests only).
 //
 //   AEVUM_RPC_URL=https://rpc-test.qday.info node scripts/testnet-path.js
 // Writes out/testnet-run.json and prints a Markdown tx table for the README.
@@ -82,7 +83,7 @@ if (process.env.VAULT) {
   const r = await wait(hash);
   run.vault = r.contractAddress;
   run.deployBlock = r.blockNumber.toString();
-  step("Deploy AirdropVault", hash, { address: run.vault });
+  step("Deploy AirdropVault", hash, { address: run.vault, gasUsed: r.gasUsed.toString() });
   const refs = art.deployedBytecode.immutableReferences;
   run.bytecodeMatch = normalise(await pc.getCode({ address: run.vault }), refs) === normalise(art.deployedBytecode.object, refs);
   console.log(`  bytecode match: ${run.bytecodeMatch}`);
@@ -109,25 +110,37 @@ const sig = await deployer.account.signTypedData({
   message: { from: deployer.account.address, to: run.vault, value: total, validAfter: 0n, validBefore, nonce },
 });
 const { r, s, v } = parseSignature(sig);
-step("Fund vault (EIP-3009 receiveWithAuthorization)", (await write(deployer, "fundWithAuthorization", [deployer.account.address, total, 0n, validBefore, nonce, Number(v), r, s])).hash, { amount: total.toString() });
+const funded = await write(deployer, "fundWithAuthorization", [deployer.account.address, total, 0n, validBefore, nonce, Number(v), r, s]);
+step("Fund vault (EIP-3009 receiveWithAuthorization)", funded.hash, { amount: total.toString(), gasUsed: funded.receipt.gasUsed.toString() });
 
 // 3. Real Merkle root, approved 2-of-3
 const now = BigInt((await pc.getBlock()).timestamp);
-const deadline = now + BigInt(env("ROUND_HOURS", "168")) * 3600n;
+const roundHours = Number(env("ROUND_HOURS", "168"));
+// The Courier must outlive round 1's deadline: round 2 opens only after that deadline, and it needs
+// a fresh 2-of-3 Courier grant before it can pay. The runbook renews it for round 2.
+const courierHours = Number(env("COURIER_HOURS", String(roundHours + 24)));
+const deadline = now + BigInt(roundHours) * 3600n;
+const courierExpiry = now + BigInt(courierHours) * 3600n;
+run.roundDeadline = deadline.toString();
+run.courierExpiry = courierExpiry.toString();
 const proposalCount = await pc.readContract({ address: run.vault, abi: vaultAbi, functionName: "proposalCount" });
-step("Mayor A proposes round (Merkle root)", (await write(mayor0, "proposeRound", [claims.root, total, deadline])).hash, { root: claims.root });
-step("Mayor B approves round -> live", (await write(mayor1, "approve", [proposalCount])).hash);
+const proposed = await write(mayor0, "proposeRound", [claims.root, total, deadline]);
+step("Mayor A proposes round (Merkle root)", proposed.hash, { root: claims.root, gasUsed: proposed.receipt.gasUsed.toString() });
+const roundApproved = await write(mayor1, "approve", [proposalCount]);
+step("Mayor B approves round -> live", roundApproved.hash, { gasUsed: roundApproved.receipt.gasUsed.toString() });
 
 // 4. Scoped Courier, approved 2-of-3
-step("Mayor A proposes Courier (cap, per-claim cap, expiry)", (await write(mayor0, "proposeCourier", [courierW.account.address, total, amount, deadline])).hash);
-step("Mayor B approves Courier", (await write(mayor1, "approve", [proposalCount + 1n])).hash);
+const proposedCourier = await write(mayor0, "proposeCourier", [courierW.account.address, total, amount, courierExpiry]);
+step("Mayor A proposes Courier (cap, per-claim cap, expiry)", proposedCourier.hash, { expiry: courierExpiry.toString(), gasUsed: proposedCourier.receipt.gasUsed.toString() });
+const courierApproved = await write(mayor1, "approve", [proposalCount + 1n]);
+step("Mayor B approves Courier", courierApproved.hash, { gasUsed: courierApproved.receipt.gasUsed.toString() });
 
 // 5. Claimer signs (free), Courier relays
 const courier = createCourier({ publicClient: pc, walletClient: courierW, vault: run.vault, claims });
 const q = await courier.quote(claimer.address);
 const claimSig = await claimer.signTypedData({ ...q.typedData, message: { ...q.typedData.message } });
 const relayed = await courier.relay({ account: claimer.address, deadline: q.deadline, signature: claimSig });
-step("Gasless claim relayed by Courier", relayed.hash, { claimer: claimer.address, amount: relayed.amount });
+step("Gasless claim relayed by Courier", relayed.hash, { claimer: claimer.address, amount: relayed.amount, gasUsed: relayed.gasUsed, paidBy: "Courier" });
 const after = await pc.readContract({ address: token, abi: tokenAbi, functionName: "balanceOf", args: [claimer.address] });
 run.claimerTusd8 = after.toString();
 run.claimerGasSpent = (claimerGas - (await pc.getBalance({ address: claimer.address }))).toString();
@@ -135,5 +148,11 @@ run.claimerGasSpent = (claimerGas - (await pc.getBalance({ address: claimer.addr
 fs.mkdirSync("out", { recursive: true });
 fs.writeFileSync("out/testnet-run.json", JSON.stringify(run, null, 2));
 fs.writeFileSync("out/testnet-claims.json", JSON.stringify(claims, null, 2));
+// Round 1 artifacts for the two-round runbook. Scout runs as its own step (it reads chain history);
+// the candidate file makes that step exact instead of leaving next-round-cli without a report.
+fs.mkdirSync("out/round1", { recursive: true });
+fs.writeFileSync("out/round1/testnet-run.json", JSON.stringify(run, null, 2));
+fs.writeFileSync("out/round1/claims.json", JSON.stringify(claims, null, 2));
+fs.writeFileSync("out/round1/scout-candidates.json", JSON.stringify(recipients, null, 2));
 console.log(`\n| Step | Tx |\n|---|---|\n${run.steps.map((s) => `| ${s.name} | [${s.hash.slice(0, 10)}…](${s.url}) |`).join("\n")}`);
 console.log(`\nVault ${run.vault} · root ${claims.root} · claimer received ${after} units, spent ${run.claimerGasSpent} wei gas`);

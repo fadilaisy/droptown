@@ -3,6 +3,7 @@
 //   node e2e/claim.e2e.mjs
 // A tiny EIP-1193 wallet is injected; it signs with a test key inside Node.
 import { createRequire } from "node:module";
+import fs from "node:fs";
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(process.env.PLAYWRIGHT_PATH)); }
@@ -13,6 +14,23 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const SHOTS = process.env.SHOTS ?? "e2e/shots";
 const user = privateKeyToAccount("0x" + "ab".repeat(32)); // on the list, holds 0 tQDAY
 const stranger = privateKeyToAccount("0x" + "cd".repeat(32)); // not on the list
+
+// Seed two Scout flags so the appeal path and the false-positive counter are exercised.
+const REPORT = process.env.SCOUT_REPORT ?? "../agents/out/scout-report.json";
+const now = Math.floor(Date.now() / 1000);
+fs.writeFileSync(REPORT, JSON.stringify({
+  round: 1,
+  generatedAt: new Date().toISOString(),
+  publishedAt: now,
+  scored: [],
+  clean: [],
+  review: [],
+  sybil: [
+    { address: stranger.address, reason: "Funded by 0xbb with 7 others", flaggedAt: now - 60 },
+    { address: "0x" + "ee".repeat(20), reason: "Funded by 0xbb with 7 others", flaggedAt: now - 60 },
+  ],
+  summary: null,
+}, null, 2));
 
 async function page(browser, { account, chainId = 44005, reject = false }) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -60,17 +78,19 @@ try {
     ok(await p.getByRole("button", { name: "Switch to Aevum testnet" }).isVisible(), "wrong network -> Switch to Aevum testnet");
     await ctx.close();
   }
-  // Not eligible -> Scout reason -> signed appeal -> Mayor overturns -> counter updates
+  // Not eligible -> private case view (signed) -> signed appeal -> Mayor overturns -> counter updates
   {
     const { p, ctx } = await page(browser, { account: stranger });
     await p.getByRole("button", { name: "Connect wallet" }).first().click();
     await p.getByTestId("state-not-eligible").waitFor();
+    ok(!(await p.locator("body").innerText()).includes("Funded by"), "reason hidden until the wallet signs");
+    await p.getByTestId("show-case").click();
     await p.getByTestId("scout-reason").waitFor();
-    ok((await p.getByTestId("scout-reason").textContent()).includes("Funded by"), "stranger -> Not eligible + Scout's reason");
-    await p.getByRole("button", { name: "Appeal this flag →" }).click();
+    ok((await p.getByTestId("scout-reason").textContent()).includes("Funded by"), "stranger -> Not eligible this round + private reason after CaseView");
+    await p.getByRole("button", { name: /Ask for a review/ }).click();
     await p.getByLabel(/Why should this wallet be reconsidered/).fill("I funded this wallet from my own exchange account, not a farm.");
     await p.screenshot({ path: `${SHOTS}/appeal-form.png`, fullPage: true });
-    await p.getByRole("button", { name: "Sign appeal (free)" }).click();
+    await p.getByRole("button", { name: "Sign review request (free)" }).click();
     await p.getByTestId("appeal-status").filter({ hasText: "open" }).waitFor();
     ok(true, "signed appeal submitted -> open");
     await ctx.close();
@@ -81,6 +101,9 @@ try {
     });
     const again = await page(browser, { account: stranger });
     await again.p.getByRole("button", { name: "Connect wallet" }).first().click();
+    await again.p.getByTestId("state-not-eligible").waitFor();
+    // Appeal status is private too: open the case view again to see the ruling.
+    await again.p.getByTestId("show-case").click();
     await again.p.getByTestId("appeal-status").filter({ hasText: "overturned" }).waitFor();
     await again.p.getByTestId("scout-counter").filter({ hasText: "1 overturned" }).waitFor();
     ok((await again.p.getByTestId("scout-counter").textContent()).includes("50.0% of flags overturned"), "Mayor overturns -> counter shows 1 overturned, 50.0% of flags overturned");

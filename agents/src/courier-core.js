@@ -3,9 +3,16 @@
 import { getAddress, verifyTypedData } from "viem";
 import { vaultAbi, claimTypedData } from "./vault.js";
 
-export function createCourier({ publicClient, walletClient, vault, claims, now = () => Math.floor(Date.now() / 1000) }) {
+/** True when the claim list is the one the vault opened this round with. Both the live claim flow and the city use it. */
+export function matchesRound(claims, state) {
+  return Boolean(claims?.root && state?.root && String(claims.root).toLowerCase() === String(state.root).toLowerCase());
+}
+
+export function createCourier({ publicClient, walletClient, vault, claims: claimsSource, now = () => Math.floor(Date.now() / 1000) }) {
   const courier = walletClient.account.address;
   const inFlight = new Set();
+  // A function is read on every call, so the list can never be older than the file on disk.
+  const loadClaims = () => (typeof claimsSource === "function" ? claimsSource() : claimsSource);
 
   async function state() {
     const [round, c, paused] = await Promise.all([
@@ -14,15 +21,24 @@ export function createCourier({ publicClient, walletClient, vault, claims, now =
       publicClient.readContract({ address: vault, abi: vaultAbi, functionName: "paused" }),
     ]);
     const [cap, spent, perClaimCap, expiry] = c;
-    return { round, cap, spent, perClaimCap, expiry, paused };
+    const [root] = await publicClient.readContract({ address: vault, abi: vaultAbi, functionName: "rounds", args: [round] });
+    return { round, cap, spent, perClaimCap, expiry, paused, root };
+  }
+
+  /** The claim list, only if it is the one the vault opened this round with. */
+  function listFor(s) {
+    const list = loadClaims();
+    if (!matchesRound(list, s)) throw httpError(503, "claim list does not match the open round yet; try again shortly");
+    return list;
   }
 
   /** What the UI needs to ask the user's wallet for a signature. */
   async function quote(address, ttlSeconds = 600) {
     const a = address.toLowerCase();
-    const entry = claims.claims[a];
+    const s0 = await state();
+    const entry = listFor(s0).claims[a];
     if (!entry) return { eligible: false };
-    const { round } = await state();
+    const { round } = s0;
     const claimed = await publicClient.readContract({
       address: vault, abi: vaultAbi, functionName: "hasClaimed", args: [round, getAddress(a)],
     });
@@ -35,12 +51,12 @@ export function createCourier({ publicClient, walletClient, vault, claims, now =
   /** Checks everything off-chain first so a bad request never costs gas. */
   async function relay({ account, deadline, signature }) {
     const a = account.toLowerCase();
-    const entry = claims.claims[a];
-    if (!entry) throw httpError(404, "not on the claim list");
     if (inFlight.has(a)) throw httpError(429, "claim already in progress");
     if (Number(deadline) < now()) throw httpError(400, "signature expired");
 
     const s = await state();
+    const entry = listFor(s).claims[a];
+    if (!entry) throw httpError(404, "not on the claim list");
     const amount = BigInt(entry.amount);
     if (s.paused) throw httpError(503, "vault paused by a Mayor");
     if (s.expiry === 0n) throw httpError(503, "courier not authorised (revoked or never granted)");
@@ -62,7 +78,7 @@ export function createCourier({ publicClient, walletClient, vault, claims, now =
       const hash = await walletClient.writeContract({ ...request, type: "legacy" });
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw httpError(502, `tx reverted ${hash}`);
-      return { hash, amount: entry.amount, blockNumber: receipt.blockNumber.toString() };
+      return { hash, amount: entry.amount, blockNumber: receipt.blockNumber.toString(), gasUsed: receipt.gasUsed?.toString() };
     } catch (e) {
       if (e.status) throw e;
       throw httpError(400, e.shortMessage ?? e.message);

@@ -15,6 +15,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { aevum, transport, publicClient as makePublic, requireChain } from "./config.js";
 import { vaultAbi } from "./vault.js";
 import { rulingTypedData } from "./appeals.js";
+import { randomBytes } from "node:crypto";
+import { mayorViewTypedData } from "./privacy.js";
 
 const [cmd, ...args] = process.argv.slice(2);
 const vault = process.env.VAULT;
@@ -62,8 +64,19 @@ switch (cmd) {
     await send("proposeUnpause", []);
     break;
   case "appeals": {
-    const list = await (await fetch(`${process.env.COURIER_URL ?? "http://localhost:8787"}/appeals`)).json();
-    if (!Array.isArray(list)) throw new Error(list.error ?? "unexpected response");
+    // Appeal details are private: sign a free MayorView so the Courier can check this is a Mayor.
+    const account = privateKeyToAccount(process.env.MAYOR_KEY);
+    const url = process.env.COURIER_URL ?? "http://localhost:8787";
+    const ctx = await (await fetch(`${url}/view-context`)).json(); // chain, vault, campaign and open round to sign for
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    const nonce = `0x${randomBytes(32).toString("hex")}`;
+    const signature = await account.signTypedData(mayorViewTypedData({ ctx, mayor: account.address, round: ctx.round, nonce, deadline }));
+    const body = await (await fetch(`${url}/mayor/cases`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mayor: account.address, campaign: ctx.campaign, round: ctx.round, nonce, deadline, signature }),
+    })).json();
+    const list = body.appeals;
+    if (!Array.isArray(list)) throw new Error(body.error ?? "unexpected response");
     for (const a of list) console.log(`${a.status.padEnd(10)} round ${a.round} ${a.wallet}\n  Scout: ${a.scoutReason}\n  Appeal: ${a.reason}`);
     break;
   }

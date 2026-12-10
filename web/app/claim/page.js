@@ -222,6 +222,7 @@ export default function ClaimPage() {
             <span className="caption">Your house in the city</span>
             <MiniHouse lit={visiblePhase === "done"} />
           </div>
+          {visiblePhase === "done" && <a className="btn secondary" href="/city">See your home in the city</a>}
           {txHash && <a className="btn secondary" href={txUrl(txHash)} target="_blank" rel="noreferrer">View transaction in explorer ↗</a>}
         </section>}
 

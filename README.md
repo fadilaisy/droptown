@@ -46,9 +46,25 @@ You need 3 funded wallets: the deployer (tQDAY plus at least 0.1 tUSD8), Mayor B
 
 - A flagged wallet sees **Scout's reason** on the claim page and can **appeal with a free signature** (EIP-712 `Appeal`, which proves they own the wallet).
 - A Mayor rules with a signed `Ruling`: `node src/mayor.js appeals` lists them and `node src/mayor.js rule <wallet> overturned|upheld "note"` decides. Only the 3 vault Mayors can rule, and only once per appeal.
-- Overturned flags are **Scout false positives**. They're counted publicly on the claim page ("2 flagged · 1 appealed · 1 overturned (50.0% false positives)") and served at `GET /scout/stats`. The full record is at `GET /appeals`.
+- Overturned flags are **Scout false positives**. They're counted publicly on the claim page ("2 flagged · 1 appealed · 1 overturned (50.0% false positives)") and served at `GET /scout/stats`. `GET /appeals` serves the same aggregate counts, not individual cases.
 - Overturned wallets are **reinstated** in the next round's list (`next-round-cli.js` reads `out/appeals.json`).
 
+## Living city and private case review
+
+The Courier keeps a durable city store (`agents/src/city-store.js`, file `CITY_STORE`). It holds one home per wallet that never moves, every confirmed claim, and a frozen eligibility list per round. The list is recorded only when `claims.json`'s root equals the round's on-chain root. `agents/src/evolution.js` turns those records into the city's stages (open land, foundation, homes, deliveries, reviews, next round) for live, replay and simulation views.
+
+| Endpoint | Who | Shows |
+|---|---|---|
+| `GET /city`, `GET /city/evolution` | anyone | neutral statuses (claimed, eligible, under review, not eligible this round), stages, confirmed deliveries |
+| `GET /city/replay?round=N` | anyone | read-only city at the end of round N |
+| `GET /scout/:address`, `/appeals`, `/review` | anyone | neutral status and aggregate counts; a flagged wallet looks like any other wallet that is not on the list |
+| `GET /view-context` | anyone | chain, vault, campaign and open round to sign a private view for |
+| `POST /case` | the wallet (free CaseView signature) | its own Scout finding, appeal right and appeal; one signature, one view |
+| `POST /mayor/cases` | a vault Mayor (MayorView signature) | review list and appeal details |
+
+The public city never lists a flagged wallet as a separate status. `GET /city` also carries `claimListCurrent`: while the claim file's root does not match the open round, the UI says the list is being checked instead of "Can claim".
+
+The appeals file is campaign-wide (`out/appeals.json` by default), so replay keeps each round's outcomes. Scout's finding is a risk signal, not proof. A won appeal applies from the next round, never retroactively. Status: `docs/STATUS.md`. Two-round testnet runbook (not run yet): `docs/TESTNET_TWO_ROUNDS.md`.
 ## Town loop: rounds and citizens
 
 Drop City runs in rounds. Each round has its own Merkle root, its own 2-of-3 Mayor approval and its own refill. A new round can only open after the last one's deadline.

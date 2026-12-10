@@ -1,7 +1,7 @@
 "use client";
 // The city: the Neon Metropolis art from Figma (public/city-art.svg, node 29:72157), driven by real vault data.
 // Each short window line on a tower is one wallet:
-//   lit yellow ▮ = claimed this round · orange + ✕ pin = flagged by Scout · ★ shield = citizen · dim = waiting.
+//   lit yellow = claimed this round · dashed = under review · shield = returning citizen · dim = eligible or resting.
 // A Courier pod drives Factory → Mayor hall → tower for every new relayed claim.
 import { useEffect, useRef, useState } from "react";
 
@@ -120,7 +120,7 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
       });
       svg.addEventListener("click", () => onSelect?.(null));
 
-      // Decorative train stays parked. Only a new Courier delivery starts motion.
+      // Only a new Courier delivery starts motion.
       let prev = 0;
       const frame = (now) => {
         raf = 0;
@@ -167,25 +167,22 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
     for (const s of m.slots) {
       const ws = bySlot.get(s) ?? [];
       let stroke = s.stroke, filter = null, dash = null, state = "empty";
-      if (ws.some((w) => w.status === "flagged")) { stroke = C.sybil; state = "flagged"; }
-      else if (ws.some((w) => w.status === "claimed")) { stroke = C.window; filter = "url(#glow)"; state = "claimed"; }
-      else if (ws.some((w) => w.status === "review")) { stroke = C.review; dash = "2 2"; state = "review"; }
-      else if (ws.length) state = "waiting";
+      // Public statuses only (agents/src/privacy.js). A wallet that is not eligible this round is
+      // drawn like any unlit window: no colour or pin marks it out in public.
+      if (ws.some((w) => w.status === "claimed")) { stroke = C.window; filter = "url(#glow)"; state = "claimed"; }
+      else if (ws.some((w) => w.status === "under review")) { stroke = C.review; dash = "2 2"; state = "review"; }
+      else if (ws.some((w) => w.status === "eligible")) state = "waiting";
+      else if (ws.length) state = "resting";
       s.el.setAttribute("stroke", stroke);
       s.el.dataset.state = state;
       filter ? s.el.setAttribute("filter", filter) : s.el.removeAttribute("filter");
       dash ? s.el.setAttribute("stroke-dasharray", dash) : s.el.removeAttribute("stroke-dasharray");
     }
 
-    // Pins: ✕ on towers with flagged wallets, ★ on towers with citizens, ⌂ on your own window.
+    // Pins: ★ on towers with returning citizens, ⌂ on your own window. No public restriction pins.
     m.pins.innerHTML = "";
     m.towers.forEach((tw, ti) => {
       const ws = byTower.get(ti) ?? [];
-      if (ws.some((w) => w.status === "flagged")) {
-        const [x, y] = tw.top, p = el("g", { transform: `translate(${x},${y - 12})`, "data-pin": "sybil" }, m.pins);
-        el("path", { d: "M0 -8L8 0L0 8L-8 0Z", fill: "#101321", stroke: C.sybil, "stroke-width": 1.6 }, p);
-        el("path", { d: "M-3 -3L3 3M3 -3L-3 3", stroke: C.sybil, "stroke-width": 1.8, "stroke-linecap": "round" }, p);
-      }
       if (ws.some((w) => w.citizen)) {
         const [x, y] = tw.base, p = el("g", { transform: `translate(${x + 16},${y - 6})`, "data-pin": "citizen" }, m.pins);
         el("path", { d: "M-5 -10L0 -13L5 -10V-3L0 3L-5 -3Z", fill: "#E5BC77", stroke: "#F5D8A0", "stroke-linejoin": "round" }, p);

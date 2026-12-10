@@ -1,6 +1,7 @@
 "use client";
 // City screen, built from Figma page "6 · City screen" (frame 38:190) on the Foundation tokens.
-// Data: GET /city on the Courier (vault events + claim list + Scout report), polled every 4 s.
+// Data: GET /city (public, neutral statuses) and GET /city/evolution (durable store: stages,
+// stable homes, confirmed deliveries) on the Courier, polled every 4 s.
 // /city?sample=1 shows a sample town with a visible "Sample data" banner, for rehearsal without a chain.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -9,15 +10,20 @@ import CityCanvas from "../../components/CityCanvas";
 import { short, tusd8, txUrl, addressUrl, wib } from "../../lib/aevum";
 import { hasWallet, connect, onWalletChange } from "../../lib/wallet";
 import { fetchCity, sampleCity, describe, AGENT_COLOR, POLL_MS } from "../../lib/city";
+import CityProgress from "../../components/CityProgress";
+import Deliveries from "../../components/Deliveries";
+import EligibilityBar from "../../components/EligibilityBar";
+import BottomSheet from "../../components/BottomSheet";
 
 const fmt = (u) => Number(tusd8(u ?? 0)).toLocaleString("en-US", { maximumFractionDigits: 2 });
+// Public statuses from the Courier (agents/src/privacy.js). Neutral words; no public restriction marks.
 const STATUS = {
   claimed: { glyph: "▮", label: "Claimed", tone: "claimed" },
-  waiting: { glyph: "⌂", label: "Can claim", tone: "route" },
-  flagged: { glyph: "✕", label: "Flagged by Scout", tone: "sybil" },
-  review: { glyph: "?", label: "Mayor review", tone: "neutral" },
-  "off-list": { glyph: "⌂", label: "Not on this round's list", tone: "neutral" },
+  eligible: { glyph: "⌂", label: "Can claim", tone: "route" },
+  "under review": { glyph: "…", label: "Under review", tone: "neutral" },
+  "not eligible this round": { glyph: "⌂", label: "Not on this round's list", tone: "neutral" },
 };
+const statusOf = (s) => STATUS[s] ?? STATUS["not eligible this round"];
 const MISSION = [
   { title: "Run a sample airdrop", copy: "Your goal: send 0.1 tUSD8 to one eligible wallet without asking them to pay gas.", action: "Fund the vault" },
   { title: "Vault funded", copy: "The Factory puts 0.1 tUSD8 in the vault. Nothing has been paid out yet.", action: "Approve the round" },
@@ -42,7 +48,7 @@ function Tag({ tone = "neutral", children, testid }) {
 }
 
 function WalletLine({ w, sample, example }) {
-  const s = STATUS[w.status];
+  const s = statusOf(w.status);
   return (
     <li className="wline" data-status={w.status} data-example={example || undefined}>
       <div className="wline-head">
@@ -50,7 +56,6 @@ function WalletLine({ w, sample, example }) {
         <Tag tone={s.tone}>{s.glyph} {s.label}</Tag>
         {w.citizen && <Tag tone="citizen">★ Citizen</Tag>}
       </div>
-      {w.reason && w.status !== "claimed" && <p className="wline-reason" data-testid="scout-reason">{w.reason}</p>}
       {w.claimTx && (sample ? <span className="wline-tx">tx {short(w.claimTx)} (sample)</span> : <a className="wline-tx" href={txUrl(w.claimTx)} target="_blank" rel="noreferrer">tx {short(w.claimTx)} ↗</a>)}
     </li>
   );
@@ -138,10 +143,9 @@ function CityScreen({ sample }) {
   const t = city.totals;
   const cap = BigInt(city.courier.cap || 0), spent = BigInt(city.courier.spent || 0);
   const pct = cap > 0n ? Number((spent * 1000n) / cap) / 10 : 0;
-  const scoutLine = city.wallets.find((w) => w.status === "flagged");
   // Funded = Funded events (EIP-3009 fund); a vault minted to directly (local chain) falls back to the live round's total.
   const funded = BigInt(t.refilled || 0) > 0n ? t.refilled : t.roundTotal ?? "0";
-  const example = sample ? city.wallets.find((w) => w.status === "waiting") : null;
+  const example = sample ? city.wallets.find((w) => w.status === "eligible") : null;
   const exampleTower = [...towers.byTower].find(([, wallets]) => wallets.some((w) => w.address === example?.address))?.[0];
   function advanceMission() {
     focusTower.current = false;
@@ -180,7 +184,7 @@ function CityScreen({ sample }) {
       )}
       {err && !city.sample && <div className="banner warn" role="alert">Courier is unavailable. Showing the last city snapshot.</div>}
       <main className="city-layout">
-        <div className="city-status">
+        <BottomSheet className="city-status" label="Your house">
           {walletError && <p className="error" role="alert">{walletError}</p>}
           {example && <section className="ccard example-claimer" aria-labelledby="example-status" data-testid="example-payout">
             <p className="text">Builder demo · Simulation</p>
@@ -209,29 +213,28 @@ function CityScreen({ sample }) {
               <p className="text">This wallet is not in round {city.round}. <a href="/claim">Check on the claim page</a></p>
             ) : (
               <>
-                {mine.status === "waiting" && <p className="claim-amount">{fmt(mine.amount)} <span>tUSD8</span></p>}
+                {mine.status === "eligible" && <p className="claim-amount">{fmt(mine.amount)} <span>tUSD8</span></p>}
                 <p className="text">
                   {mine.status === "claimed" && `${fmt(mine.amount)} tUSD8 claimed this round. Your window is lit ▮.`}
-                  {mine.status === "waiting" && "Sign once; the Courier pays the gas."}
-                  {mine.status === "flagged" && "Scout flagged this wallet, so no route goes to your house this round."}
-                  {mine.status === "review" && "A Mayor is reviewing this wallet before the list is final."}
-                  {mine.status === "off-list" && "You claimed in an earlier round. You are a citizen for the next one."}
+                  {mine.status === "eligible" && "Sign once; the Courier pays the gas."}
+                  {mine.status === "under review" && "Your wallet is being reviewed before the list is final."}
+                  {mine.status === "not eligible this round" && (mine.citizen ? "Your home and past claims stay. This wallet is not on this round's list." : "This wallet is not on this round's list. Your home stays.")}
                 </p>
-                {mine.reason && mine.status !== "claimed" && <p className="wline-reason">{mine.reason}</p>}
                 <div className="btns">
-                  <Tag tone={STATUS[mine.status].tone}>{STATUS[mine.status].glyph} {STATUS[mine.status].label}</Tag>
+                  <Tag tone={statusOf(mine.status).tone}>{statusOf(mine.status).glyph} {statusOf(mine.status).label}</Tag>
                   {mine.citizen && <Tag tone="citizen">★ Citizen</Tag>}
                 </div>
-                {mine.status === "waiting" && <a className="btn primary" href="/claim">Claim gasless</a>}
-                {mine.status === "flagged" && <a className="btn secondary" href="/claim">Appeal on the claim page</a>}
+                {mine.status === "eligible" && <a className="btn primary" href="/claim">Claim gasless</a>}
+                {mine.status === "not eligible this round" && <a className="btn secondary" href="/claim">See why or ask for a review</a>}
                 {mine.claimTx && <a className="wline-tx" href={txUrl(mine.claimTx)} target="_blank" rel="noreferrer">tx {short(mine.claimTx)} ↗</a>}
               </>
             )}
           </section>}
-        </div>
+        </BottomSheet>
         <div className="city-main">
+          {city.evolution && <CityProgress evolution={city.evolution} sample={sample} />}
           <div className="city" data-testid="city">
-            <div className="city-map" ref={mapPanel} tabIndex={-1} role="region" aria-label="City map" data-guided={guided} data-stage={activeStage} data-sample={sample}>
+            <div className="city-map" ref={mapPanel} tabIndex={-1} role="region" aria-label="City map" data-guided={guided} data-stage={activeStage} data-city-stage={city.evolution?.stage ?? "settlement"} data-sample={sample}>
               <CityCanvas city={city} guided={guided} demoDelivery={guided} me={sample ? example?.address : me} selected={mapSelection} onSelect={onSelect} onLayout={onLayout} />
               {activeStage === 1 && <span className="house-marker" style={markerPosition(150, 256)} data-testid="mission-map-marker">Factory · Funded</span>}
               {activeStage === 2 && <span className="house-marker" style={markerPosition(483, 109)} data-testid="mission-map-marker">Mayor Hall · Approved</span>}
@@ -242,7 +245,7 @@ function CityScreen({ sample }) {
               <li><span className="legend-lit" aria-hidden="true">▮</span> Lit window = claimed</li>
               <li><span className="legend-route" aria-hidden="true">→</span> Courier payout</li>
               <li><span className="legend-citizen" aria-hidden="true">★</span> Citizen (next round)</li>
-              <li><span className="legend-flagged" aria-hidden="true">✕</span> Flagged by Scout</li>
+              <li><span className="legend-review" aria-hidden="true">┄</span> Under review</li>
             </ul>
           </div>
           <p className="text city-map-hint">Select a tower to see its wallets and their statuses. {!sample && <>Updates every {POLL_MS / 1000} s.</>}</p>
@@ -262,7 +265,7 @@ function CityScreen({ sample }) {
           </label>
         </div>
         {selected != null && (
-          <section className="ccard city-tower" aria-labelledby="tower-title" data-testid="tower-panel" ref={towerPanel} tabIndex={-1} onKeyDown={(event) => {
+          <section className="ccard city-tower sheet-panel" aria-labelledby="tower-title" data-testid="tower-panel" ref={towerPanel} tabIndex={-1} onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.preventDefault();
                 closeTower();
@@ -288,7 +291,7 @@ function CityScreen({ sample }) {
           {sample && <h2 className="h2 round-details-title">Sample round totals</h2>}
           <div className="stats">
             <Stat label={`WALLETS IN ROUND ${city.round}`} value={t.wallets} detail={`${t.citizens} are citizens ★`} />
-            <Stat label="FLAGGED BY SCOUT" value={t.flagged} detail={t.review ? `no route ✕ · ${t.review} in review` : "no route ✕"} tone="sybil" />
+            <Stat label="UNDER REVIEW" value={t.underReview ?? 0} detail="private case review" />
             <Stat label="CLAIMED" value={`${t.claimed} / ${t.eligible}`} detail="lit windows ▮" tone="lit" />
             <Stat label="DELIVERED" value={`${fmt(t.delivered)} tUSD8`} detail="by Courier →" tone="route" />
             <Stat label="FACTORY FUNDED" value={`${fmt(funded)} tUSD8`} detail={city.round > 0 ? "Mayor gate opened (2 of 3)" : "Waiting for Mayor approval"} tone="route" />
@@ -303,18 +306,11 @@ function CityScreen({ sample }) {
             </p>
           </section>
 
+          <Deliveries deliveries={city.evolution?.deliveries ?? []} sample={sample} />
+
           <section className="ccard" aria-label="Agent activity" data-testid="feed">
             <h2 className="h2">Agent activity</h2>
             <ul className="feed">
-              {scoutLine && (
-                <li>
-                  <span className="av" style={{ "--c": AGENT_COLOR.Scout }}>S</span>
-                  <div>
-                    <p className="msg">{t.flagged} wallets flagged ✕{city.scoutSummary ? `: ${city.scoutSummary}` : ""}</p>
-                    <p className="meta">Scout · report for round {city.round}</p>
-                  </div>
-                </li>
-              )}
               {city.feed.slice(0, 8).map((e) => {
                 const d = describe(e, city.courier.address);
                 return (
@@ -330,11 +326,12 @@ function CityScreen({ sample }) {
                   </li>
                 );
               })}
-              {city.feed.length === 0 && !scoutLine && <li className="text">No vault events yet.</li>}
+              {city.feed.length === 0 && <li className="text">No vault events yet.</li>}
             </ul>
           </section>
         </section>
       </main>
+      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} claimListCurrent={city.claimListCurrent !== false} />}
       <footer className="foot">
         Only tUSD8 on QDay Aevum testnet (chain 44005). Citizen ★ is list status for the next round, not a token.
         {city.vault && !city.sample && <> Vault <a href={addressUrl(city.vault)} target="_blank" rel="noreferrer">{short(city.vault)} ↗</a></>}
