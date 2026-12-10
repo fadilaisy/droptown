@@ -115,7 +115,7 @@ try {
   await p.evaluate(() => window.__use(1));
   await p.getByTestId("org-role").filter({ hasText: "Mayor 2 of 3" }).waitFor();
   await p.getByTestId("org-approve").click();
-  await until(p, p.getByTestId("org-live").filter({ hasText: "the Courier has it" }), "approve");
+  await until(p, p.getByTestId("org-live").filter({ hasText: "the Courier has it" }), "approve", 120_000);
   ok(true, "second Mayor approves; round 2 opens on-chain and the Courier takes the list");
   await p.screenshot({ path: `${SHOTS}/organize-live.png`, fullPage: true });
 

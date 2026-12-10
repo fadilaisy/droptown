@@ -1,7 +1,7 @@
 ﻿"use client";
 // Organizer: start an airdrop from MetaMask. Fund + propose in one click, a second Mayor approves,
 // then the page hands the list to the Courier. Claimers then claim gasless on /claim.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "../../components/TopBar";
 import { short, txUrl, addressUrl, wib } from "../../lib/aevum";
 import { hasWallet, connect, switchToAevum, onWalletChange } from "../../lib/wallet";
@@ -69,11 +69,17 @@ export default function OrganizePage() {
   const list = useMemo(() => buildList(parsed.entries), [parsed]);
   const live = v && list && v.round.root?.toLowerCase() === list.root.toLowerCase();
 
-  // When the vault opens a round with this exact list, hand it to the Courier (once).
+  // When the vault opens a round with this exact list, hand it to the Courier. A refusal (busy, rate limit)
+  // is retried on the next refresh; the Courier keeps it only if it matches the on-chain root anyway.
+  const publishing = useRef(false);
   useEffect(() => {
-    if (!live || published === list.root) return;
-    publishList(parsed.entries).then(() => setPublished(list.root)).catch((e) => setErr(`Courier did not take the list: ${e.message}`));
-  }, [live, list, parsed, published]);
+    if (!live || published === list.root || publishing.current) return;
+    publishing.current = true;
+    publishList(parsed.entries)
+      .then(() => { setPublished(list.root); setErr(""); })
+      .catch((e) => setErr(`Courier did not take the list yet (${e.message}). Trying again shortly.`))
+      .finally(() => { publishing.current = false; });
+  }, [live, list, parsed, published, v]);
 
   const add = (label, hash, note) => setLog((x) => [...x, { label, hash, note }]);
   async function run(name, fn) {
