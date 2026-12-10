@@ -4,6 +4,7 @@ import { formatUnits, getAddress, isAddress } from "viem";
 import { COURIER_URL, txUrl, addressUrl } from "../../lib/aevum";
 import { addresses, parseRecipients, walletProvider, connect, switchToAevum, sendDeploy, sendFund, sendProposal, proposal, approve, receipt, proposalId, signOperator, verifyApprovalVault, courierFunded, sendCourierGas } from "../../lib/organizer.mjs";
 import styles from "./organize.module.css";
+import RosterWizard from "./roster";
 
 const empty = { receipts: [], approveHashes: {} };
 const KEY = "droptown:organizer:v1";
@@ -26,7 +27,6 @@ const titles = { "courier-gas":"Fund Courier gas", deploy: "Create vault", fund:
 
 export default function Organizer() {
   const [mode,setMode]=useState(null),[config,setConfig]=useState(null),[account,setAccount]=useState(""),[chain,setChain]=useState(0);
-  const [input,setInput]=useState({ mayor2:"", mayor3:"", recipients:"" });
   const [draft,setDraft]=useState(empty),[issue,setIssue]=useState(""),[busy,setBusy]=useState(""),[notice,setNotice]=useState("");
   const [external,setExternal]=useState(null),[proposalData,setProposalData]=useState(null);
   const lock=useRef(false), wallet=useRef(null);
@@ -66,14 +66,13 @@ export default function Organizer() {
     try { await fn(); } catch(e){setIssue(readable(e));}
     finally {lock.current=false;setBusy("");}
   }
-  async function dryPrepare(e) {
-    e.preventDefault();
-    await act("Reviewing your setup",async()=>{
+  async function dryPrepare(input) {
+    let prepared=false; await act("Reviewing your setup",async()=>{
       const mayors=addresses([config.owner,input.mayor2,input.mayor3]);
       const entries=parseRecipients(input.recipients);
       const bundle=await api("prepare",{ entries });
-      const courierReady=await courierFunded(config.courier); save({...empty, ...bundle, mayors, entries, owner:config.owner, courierAddress:config.courier, courierReady });
-    });
+      const courierReady=await courierFunded(config.courier); save({...empty, ...bundle, mayors, entries, owner:config.owner, courierAddress:config.courier, courierReady }); prepared=true;
+    }); return prepared;
   }
   async function settle(snapshot, kind, pending) {
     if (!hexHash(pending.hash)) throw Error("Invalid tracked transaction. Do not send another until you check MetaMask.");
@@ -112,7 +111,7 @@ export default function Organizer() {
     await act("Checking approvals",async()=>{
       const [round,courier]=await Promise.all([proposal(draft.vault,draft.round),proposal(draft.vault,draft.courier)]);
       if(!round.executed || !courier.executed) {
-        setNotice(!round.executed && !courier.executed ? "Both proposals still need a second Mayor." : !round.executed ? "The round still needs a second Mayor." : "The Courier grant still needs a second Mayor.");
+        save({...draft,roundApproved:round.executed,courierApproved:courier.executed}); setNotice(!round.executed && !courier.executed ? "Both proposals still need a second Mayor." : !round.executed ? "The round still needs a second Mayor." : "The Courier grant still needs a second Mayor.");
         return;
       }
       save({...draft,approved:true});
@@ -143,10 +142,10 @@ export default function Organizer() {
 
   return <main className={styles.wrap}>
     <nav><a href={config ? "/city" : "/"}>DropTown</a><span>Aevum testnet · 44005</span></nav>
-    <header><p>DROP TOWN / ORGANIZER</p><h1>{isOrganizer ? "Set up a drop" : "Review a Mayor approval"}</h1>
+    <header><p>DROP TOWN / ORGANIZER</p><h1>{mode==="approve" ? "Review a Mayor approval" : "Set up a drop"}</h1>
       <p>Approve each action in MetaMask. DropTown never asks for your private key or recovery phrase.</p></header>
     <section className={styles.card}>
-      <div className={styles.wallet}><strong>{account ? "Connected wallet" : "Wallet not connected"}</strong>{account && <code>{account}</code>}{walletButton}</div>
+      <div className={styles.wallet}><strong>{account ? "Connected wallet" : "Wallet not connected"}</strong>{account && <code title={account}>{account.slice(0,6)}…{account.slice(-4)}</code>}{walletButton}</div>
       {issue && <p className={styles.error} role="alert">{issue}</p>}
       {busy && <p role="status">{busy}…</p>}
       {notice && <p role="status">{notice}</p>}
@@ -163,18 +162,10 @@ export default function Organizer() {
       </div>
       : isOrganizer && config && <div>
         <ol className={styles.track} aria-label="Setup stages"><li>Plan</li><li>Vault & funding</li><li>Mayor approvals</li><li>Publish</li></ol>
-        {!ready && next!=="approval" && next!=="done" && <p>Connect the organizer wallet <code>{config.owner}</code> to continue.</p>}
-        {next==="review" ? <form onSubmit={dryPrepare}>
-          <h2>Choose the Mayors and recipients</h2>
-          <p>You are Mayor A. One of the other two Mayors must approve each proposal.</p>
-          <label>Mayor B’s public address<input required placeholder="0x…" value={input.mayor2} onChange={e=>setInput({...input,mayor2:e.target.value})}/></label>
-          <label>Mayor C’s public address<input required placeholder="0x…" value={input.mayor3} onChange={e=>setInput({...input,mayor3:e.target.value})}/></label>
-          <label>Approved recipients and amounts<textarea required rows={4} placeholder="0x… , 0.1" value={input.recipients} onChange={e=>setInput({...input,recipients:e.target.value})}/></label>
-          <p>One public address and tUSD8 amount per line. This list determines who can claim.</p>
-          <button type="submit" disabled={!ready || !!busy}>Review round</button>
-        </form> : <>
+        {!ready && account && next!=="approval" && next!=="done" && <p>Switch MetaMask to the organizer wallet ending <code>{config.owner.slice(-6)}</code>.</p>}
+        {next==="review" ? (ready ? <RosterWizard owner={config.owner} busy={busy} onPrepare={dryPrepare}/> : <p className={styles.hint}>Connect the organizer wallet to start.</p>) : <>
           <p className={styles.summary}><strong>{amount(draft.total)}</strong><span>{draft.entries.length} {draft.entries.length===1 ? "recipient" : "recipients"} · 7-day claim window</span></p>
-          {draft.vault && <p>Vault: <a target="_blank" rel="noreferrer" href={addressUrl(draft.vault)}><code>{draft.vault}</code></a></p>}
+          {draft.vault && <details className={styles.fold}><summary>Vault details</summary><a target="_blank" rel="noreferrer" href={addressUrl(draft.vault)}><code>{draft.vault}</code></a></details>}
           {next==="gas" && <><h2>Fund the Courier’s testnet gas</h2><p>This is a one-time 0.01 tQDAY transfer to the hosted service wallet. Courier uses this gas so claimers don’t have to pay.</p>
             <p>Service wallet: <a href={addressUrl(draft.courierAddress)} target="_blank" rel="noreferrer"><code>{draft.courierAddress}</code></a></p>
             {b("Send 0.01 tQDAY in MetaMask",()=>tx("courier-gas",()=>sendCourierGas(getWallet(),draft.owner,draft.courierAddress)),!ready)}{" "}
@@ -183,17 +174,16 @@ export default function Organizer() {
           {next==="fund" && <><h2>Fund the vault</h2><p>MetaMask asks for one authorization limited to this vault and this amount, then one transaction. No open-ended spending allowance.</p>{b("Fund "+amount(draft.total),()=>tx("fund",()=>sendFund(getWallet(),draft.owner,draft.vault,draft.total)),!ready)}</>}
           {next==="round" && <><h2>Propose the round</h2><p>This records the approved recipient list. A second Mayor must approve before claims can open.</p>{b("Propose round",()=>tx("round",()=>sendProposal(getWallet(),draft.owner,draft,"round",draft.courierAddress)),!ready)}</>}
           {next==="courier" && <><h2>Propose the Courier grant</h2><p>Courier pays claim gas. Total cap: {amount(draft.total)}. Per-claim cap: {amount(draft.max)}. The grant expires after 8 days.</p>{b("Propose Courier grant",()=>tx("courier",()=>sendProposal(getWallet(),draft.owner,draft,"courier",draft.courierAddress)),!ready)}</>}
-          {next==="approval" && <><h2>Get a second Mayor’s approval</h2><p>Send both review links to Mayor B or Mayor C. Or switch to their wallet in this browser if you control a dedicated second test account.</p>
-            {["round","courier"].map(kind=><div className={styles.approval} key={kind}><a href={approveLink(draft[kind])} target="_blank" rel="noreferrer">Review {kind} proposal #{draft[kind]}</a>
+          {next==="approval" && <><h2>Get a second Mayor’s approval</h2><p>Send this review link to Mayor B or C. Then check the chain to unlock the next step.</p>
+            {[draft.roundApproved ? "courier" : "round"].map(kind=><div className={styles.approval} key={kind}><a href={approveLink(draft[kind])} target="_blank" rel="noreferrer">Review {kind} proposal #{draft[kind]}</a>
               {b("Copy link",()=>act("Copying",async()=>{await navigator.clipboard.writeText(new URL(approveLink(draft[kind]),location.origin).href);setNotice("Approval link copied.");}))}
               {mayApprove && !draft.approveHashes[kind] && b("Approve here",()=>tx("approve-"+kind,()=>approve(getWallet(),account,draft.vault,draft[kind])))}</div>)}
-            {b("Check both approvals",checkApprovals)}</>}
+            {b("Check approval",checkApprovals)}</>}
           {next==="publish" && <><h2>Publish the claim page</h2><p>Sign a message as the organizer. Courier verifies the on-chain approvals and saves the approved list. This step doesn’t send a transaction.</p>{b("Sign and publish",doPublish,!ready)}</>}
-          {next==="done" && <><h2>Round published</h2><p>Share the claim page with eligible wallets. They sign once and Courier pays the gas.</p><p><a href="/claim">Open claim page</a> · <a href="/city">View the city</a></p></>}
+          {next==="done" && <><h2>Round published</h2><p>Send eligible wallets straight to Claim. They sign once and Courier pays the gas.</p>{b("Copy claim link",()=>act("Copying",async()=>{await navigator.clipboard.writeText(new URL("/claim",location.origin).href);setNotice("Claim link copied.");}))}<p><a href="/claim">Open claim page</a> · <a href="/city">View the city</a></p></>}
         </>}
       </div>}
       {draft.receipts.length>0 && <details><summary>Confirmed transactions</summary><ul>{draft.receipts.map(x=><li key={x.hash}><a href={txUrl(x.hash)} target="_blank" rel="noreferrer">{x.title}</a></li>)}</ul></details>}
     </section>
   </main>;
 }
-

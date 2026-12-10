@@ -117,7 +117,13 @@ export default function ClaimPage() {
     try {
       // Fresh quote so the deadline is new (covers "Sign again" too).
       const fresh = await getQuote(wallet.address);
+      const quoteKeys = x => [x?.amount ?? x?.typedData?.message?.amount, x?.typedData?.message?.round, x?.typedData?.domain?.verifyingContract, x?.typedData?.message?.courier].map(v=>String(v ?? "").toLowerCase()).join("|");
       setQ(fresh);
+      if (!fresh.typedData || quoteKeys(q) !== quoteKeys(fresh)) {
+        setPhase("ready");
+        setErr("The claim details changed. Review the updated amount before signing.");
+        return;
+      }
       const signature = await signClaim(wallet.address, reviveTypedData(fresh.typedData));
       setT({ signedAt: clock() });
       await deliver({ account: wallet.address, deadline: fresh.deadline, signature });
@@ -176,7 +182,8 @@ export default function ClaimPage() {
               <KV k="Your wallet" v={short(wallet.address)} testid="wallet" />
               <KV k="Eligibility" v="✓ Eligible" testid="eligibility" />
               <KV k="You receive" v={`${tusd8(amount)} tUSD8`} testid="amount" />
-              <button className="btn primary" onClick={() => setPhase("review")}>Review claim</button>
+              <button className="btn primary" onClick={onSign}>Claim with MetaMask</button>
+              <button className="btn secondary" onClick={() => setPhase("review")}>View signature details</button>
             </>}
             {err && <p className="error" role="alert">{err}</p>}
           </section>

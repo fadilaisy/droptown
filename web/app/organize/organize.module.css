@@ -17,3 +17,21 @@
 .wrap .error{background:#491f2d;color:#ffe1e7;border-radius:8px;padding:10px}
 .approval,.wrap details{margin:16px 0}
 
+
+.wizard{padding:22px 0 4px;min-height:230px;background:radial-gradient(ellipse at 100% 0%,#2145645e,transparent 58%)}
+.eyebrow{display:inline-block;font:600 .72rem ui-monospace,monospace;letter-spacing:.15em;color:#a7dbfc;background:#193e59;border:1px solid #356286;border-radius:5px;padding:5px 8px}
+.wizard h2{margin:13px 0 7px;font-size:clamp(1.35rem,5vw,1.9rem)}
+.wizard button{margin:8px 8px 0 0}
+.wrap .secondary{background:transparent;color:#c8e8ff;border:1px solid #597895}
+.hint{font-size:.95rem}
+.payout{display:flex;align-items:baseline;gap:10px;margin:.3rem 0}
+.payout strong{font-size:2.4rem;color:#a9d7ff;letter-spacing:-.04em}
+.fold{padding:10px 12px;margin:8px 0!important;border:1px solid #3d556d;border-radius:7px;background:#101c2d}
+.fold summary{cursor:pointer;color:#d9eaf9;font-weight:600}
+.fold dt{color:#a7bdd5;font-size:.84rem;margin-top:8px}
+.fold dd{margin:0}
+.fold li{margin:.6rem 0}
+.check{margin:14px 0;font-size:.9rem}
+.wrap .check input,.wrap .import input{width:auto;display:inline;margin:0 8px 0 0;vertical-align:middle}
+.wrap .import input{display:block;max-width:100%;margin:6px 0 12px}
+@media(max-width:530px){.wrap nav{margin-bottom:24px}.card{padding:16px}.wizard button{width:100%;margin-right:0}}

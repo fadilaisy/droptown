@@ -115,8 +115,7 @@ try {
     const { p, ctx } = await page(browser, { account: user, reject: true });
     await p.getByRole("button", { name: "Connect wallet" }).first().click();
     await p.getByTestId("eligibility").filter({ hasText: "Eligible" }).waitFor();
-    await p.getByRole("button", { name: "Review claim" }).click();
-    await p.getByRole("button", { name: "Sign in wallet", exact: true }).click();
+    await p.getByRole("button", { name: "Claim with MetaMask" }).click();
     await p.getByText("You rejected the signature").waitFor();
     ok(true, "reject -> nothing sent, can retry");
     await ctx.close();
@@ -128,7 +127,7 @@ try {
     await p.getByTestId("eligibility").filter({ hasText: "✓ Eligible" }).waitFor();
     ok((await p.getByTestId("amount").textContent()) === "0.100000 tUSD8", "eligible, amount 0.100000 tUSD8");
     await p.screenshot({ path: `${SHOTS}/claim-1-eligible.png`, fullPage: true });
-    await p.getByRole("button", { name: "Review claim" }).click();
+    await p.getByRole("button", { name: "View signature details" }).click();
     ok((await p.getByTestId("plain-line").textContent()).includes("deliver 0.1 tUSD8"), "plain-language line shown");
     await p.screenshot({ path: `${SHOTS}/claim-2-review.png`, fullPage: true });
     await p.getByRole("button", { name: "Sign in wallet", exact: true }).click();

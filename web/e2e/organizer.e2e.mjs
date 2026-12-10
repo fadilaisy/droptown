@@ -45,14 +45,28 @@ try {
     const result= x.method==="eth_chainId"?"0xabe5":x.method==="eth_getBalance"?"0x2386f26fc10000":x.method==="eth_call"?encodeAbiParameters([{type:"uint256"}],[5000000n]):null;
     return route.fulfill({json:{jsonrpc:"2.0",id:x.id,result},headers:{"access-control-allow-origin":"*"}});
   });
-  await page.goto(home+"/organize");
+  const demoMode=process.env.DEMO_ROSTER==="1";
+  await page.goto(home+"/organize"+(demoMode ? "#demo="+[second,third,recipient,"0.1"].join(",") : ""));
   await page.getByRole("heading",{name:"Set up a drop"}).waitFor();
   await page.getByRole("button",{name:"Connect MetaMask"}).click();
-  assert(await page.getByRole("button",{name:"Review round"}).isDisabled());
+  assert.equal(await page.getByRole("button",{name:"Set up manually"}).count(),0);
   await page.getByRole("button",{name:"Switch to Aevum Testnet"}).click();
+  if(demoMode) {
+    await page.getByRole("button",{name:"Load demo round"}).click();
+    assert.equal(await page.locator("textarea").count(),0);
+    assert.equal(await page.getByText(second,{exact:true}).isVisible(),false);
+    assert.equal(await page.getByText("1 recipient · two Mayor approvals required",{exact:true}).isVisible(),true);
+  } else {
+  await page.getByRole("button",{name:"Set up manually"}).click();
+  assert.equal(await page.getByLabel("Mayor C’s public address").count(),0);
   await page.getByLabel("Mayor B’s public address").fill(second);
+  await page.getByRole("button",{name:"Continue",exact:true}).click();
   await page.getByLabel("Mayor C’s public address").fill(third);
+  await page.getByRole("button",{name:"Continue",exact:true}).click();
   await page.getByLabel("Approved recipients and amounts").fill(recipient+", 0.1");
+  await page.getByRole("button",{name:"Continue",exact:true}).click();
+  assert.equal(await page.getByLabel("Mayor B’s public address").count(),0);
+  }
   await page.getByRole("button",{name:"Review round"}).click();
   const deploy=page.getByRole("button",{name:"Deploy vault in MetaMask"});
   await deploy.waitFor();
@@ -65,4 +79,3 @@ try {
   assert.equal(await page.locator("input[type=password]").count(),0);
   console.log("Organizer browser smoke passed: mobile layout, explicit MetaMask action, network switch, rejection, and wrong-account guard.");
 } finally { await browser.close(); }
-

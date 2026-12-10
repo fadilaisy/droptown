@@ -2,6 +2,8 @@
 
 Open **/organize** on the live-testnet frontend. Use dedicated testnet accounts, never private keys or a recovery phrase. The configured organizer is Mayor A. Add Mayor B and C by **public address** and enter the explicitly approved recipient list (one address and tUSD8 amount per line).
 
+The organizer chooses a roster first, then sees one field at a time. They can import a CSV (address, amount) or optionally remember their Mayor team in this browser. A private demo link can carry #demo=mayorB,mayorC,recipient,amount in its URL fragment. The page validates the preset and shows a collapsed review before any transaction. The fragment is not sent to the server; treat the invitation link as private.
+
 If the service wallet has no gas, the first organizer can send 0.01 testnet tQDAY from MetaMask. No signer export is needed.
 
 1. Create the vault. MetaMask shows a testnet deployment transaction.
@@ -19,4 +21,3 @@ Use the server-only **ORGANIZER_ADDRESS** (the intended organizer's public EVM a
 This is a single-organizer, first-round workflow, not multi-tenant hosting, account recovery across browsers, or replacement of a running campaign. Services still need normal deployment and monitoring. Browser-only clients should not see the legacy terminal launcher.
 
 The compiled AirdropVault artifact uses the tracked Foundry Solidity 0.8.24/Shanghai configuration. If the contract changes, regenerate both checked-in organizer artifacts from the same successful Foundry build and run the equality check in agents/test/organizer.test.js.
-
