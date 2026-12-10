@@ -7,7 +7,7 @@ import styles from "./organize.module.css";
 const blank={ mayor2:"",mayor3:"",recipients:"" };
 const clip = a => a.slice(0,6)+"…"+a.slice(-4);
 const titles=["Choose a roster","Add Mayor B","Add Mayor C","Add recipients","Review the roster"];
-export default function RosterWizard({ owner, busy, onPrepare }) {
+export default function RosterWizard({ owner, busy, onPrepare, canPrepare, walletAction, walletHint }) {
   const [step, setStep]=useState(0), [input,setInput]=useState(blank), [demo,setDemo]=useState(null), [saved,setSaved]=useState(null), [storeTeam,setStoreTeam]=useState(false),[issue,setIssue]=useState("");
   const heading=useRef(null);
   const storage="droptown:team:v1:"+owner.toLowerCase();
@@ -56,7 +56,7 @@ export default function RosterWizard({ owner, busy, onPrepare }) {
     <h2 tabIndex={-1} ref={heading}>{titles[step]}</h2>
     {issue&&<p className={styles.error} role="alert">{issue}</p>}
     {step===0 ? <div>
-      <p>Mayor A is your connected wallet. Pick a starting point.</p>
+      <p>Pick a starting point. Your organizer wallet will be Mayor A when you connect.</p>
       {demo && <button type="button" onClick={()=>select(demo,4)}>Load demo round</button>}
       {saved && <button type="button" className={demo?styles.secondary:""} onClick={()=>select({...saved,recipients:""},3)}>Use saved Mayor team</button>}
       <button type="button" className={demo || saved ? styles.secondary : ""} onClick={()=>select(blank,1)}>Set up manually</button>
@@ -69,9 +69,10 @@ export default function RosterWizard({ owner, busy, onPrepare }) {
       </details>
       <details className={styles.fold}><summary>Recipient allocations</summary><ul>{entries.map(e=><li key={e.address}><code title={e.address}>{clip(e.address)}</code> <span>{formatUnits(BigInt(e.amount),6)} tUSD8</span><details><summary>Full address</summary><code>{e.address}</code></details></li>)}</ul></details>
       <label className={styles.check}><input type="checkbox" checked={storeTeam} onChange={e=>setStoreTeam(e.target.checked)} /> Remember these Mayors in this browser</label>
-      <button type="button" disabled={!!busy || !entries.length} onClick={async()=>{
+      {walletHint && <p role="status">{walletHint}</p>}
+      {!canPrepare ? walletAction : <button type="button" disabled={!!busy || !entries.length} onClick={async()=>{
         if(await onPrepare(input) && storeTeam){try{localStorage.setItem(storage,JSON.stringify({mayor2:input.mayor2,mayor3:input.mayor3}));}catch{}}
-      }}>Review round</button>
+      }}>Review round</button>}
       <button type="button" className={styles.secondary} disabled={!!busy} onClick={()=>transition(1)}>Edit roster</button>
     </div> : <form onSubmit={next}>
       {step===1 || step===2 ? <>

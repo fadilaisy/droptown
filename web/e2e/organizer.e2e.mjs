@@ -48,9 +48,7 @@ try {
   const demoMode=process.env.DEMO_ROSTER==="1";
   await page.goto(home+"/organize"+(demoMode ? "#demo="+[second,third,recipient,"0.1"].join(",") : ""));
   await page.getByRole("heading",{name:"Set up a drop"}).waitFor();
-  await page.getByRole("button",{name:"Connect MetaMask"}).click();
-  assert.equal(await page.getByRole("button",{name:"Set up manually"}).count(),0);
-  await page.getByRole("button",{name:"Switch to Aevum Testnet"}).click();
+  assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="eth_requestAccounts").length),0);
   if(demoMode) {
     await page.getByRole("button",{name:"Load demo round"}).click();
     assert.equal(await page.locator("textarea").count(),0);
@@ -67,7 +65,9 @@ try {
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   assert.equal(await page.getByLabel("Mayor B’s public address").count(),0);
   }
+  await page.getByRole("button",{name:"Connect MetaMask"}).click();
   await page.getByRole("button",{name:"Review round"}).click();
+  assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="wallet_switchEthereumChain").length),1);
   const deploy=page.getByRole("button",{name:"Deploy vault in MetaMask"});
   await deploy.waitFor();
   assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="eth_sendTransaction").length),0);

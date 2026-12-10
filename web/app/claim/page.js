@@ -85,7 +85,13 @@ export default function ClaimPage() {
   async function onConnect() {
     if (!hasWallet()) return setErr("No wallet found. Install MetaMask or another EVM wallet.");
     try {
-      setWallet(await connect());
+      const next = await connect();
+      if (!next.address) return setErr("No wallet connected.");
+      setWallet(next);
+      if (next.chainId !== AEVUM) {
+        await switchToAevum();
+        await refresh();
+      }
     } catch (e) {
       setErr(e.shortMessage ?? e.message);
     }
@@ -170,7 +176,7 @@ export default function ClaimPage() {
             <span className="tag">Step 1 of 3</span>
             <h2 className="h2">Check eligibility</h2>
             {visiblePhase === "idle" && <>
-              <p className="text">Connect the wallet you registered for this airdrop.</p>
+              <p className="text">Connect the wallet registered for this drop. DropTown looks up your amount automatically.</p>
               <button className="btn primary" onClick={onConnect}>Connect wallet</button>
             </>}
             {visiblePhase === "wrong-network" && <>

@@ -127,7 +127,7 @@ export default function Organizer() {
     });
   }
   const join = () => act("Connecting", async()=>{
-    const w=getWallet(); setAccount(await connect(w)); setChain(Number(await w.request({method:"eth_chainId"})));
+    const w=getWallet(); setAccount(await connect(w)); const network=Number(await w.request({method:"eth_chainId"})); setChain(network); if(network!==44005){await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));}
   });
   const active = account && chain === 44005;
   const ready = active && config && matches(account, config.owner);
@@ -145,7 +145,7 @@ export default function Organizer() {
     <header><p>DROP TOWN / ORGANIZER</p><h1>{mode==="approve" ? "Review a Mayor approval" : "Set up a drop"}</h1>
       <p>Approve each action in MetaMask. DropTown never asks for your private key or recovery phrase.</p></header>
     <section className={styles.card}>
-      <div className={styles.wallet}><strong>{account ? "Connected wallet" : "Wallet not connected"}</strong>{account && <code title={account}>{account.slice(0,6)}…{account.slice(-4)}</code>}{walletButton}</div>
+      <div className={styles.wallet}><strong>{account ? "Connected wallet" : "Wallet not connected"}</strong>{account && <code title={account}>{account.slice(0,6)}…{account.slice(-4)}</code>}{(!isOrganizer || next!=="review") && walletButton}</div>
       {issue && <p className={styles.error} role="alert">{issue}</p>}
       {busy && <p role="status">{busy}…</p>}
       {notice && <p role="status">{notice}</p>}
@@ -162,8 +162,8 @@ export default function Organizer() {
       </div>
       : isOrganizer && config && <div>
         <ol className={styles.track} aria-label="Setup stages"><li>Plan</li><li>Vault & funding</li><li>Mayor approvals</li><li>Publish</li></ol>
-        {!ready && account && next!=="approval" && next!=="done" && <p>Switch MetaMask to the organizer wallet ending <code>{config.owner.slice(-6)}</code>.</p>}
-        {next==="review" ? (ready ? <RosterWizard owner={config.owner} busy={busy} onPrepare={dryPrepare}/> : <p className={styles.hint}>Connect the organizer wallet to start.</p>) : <>
+        {!ready && account && next!=="review" && next!=="approval" && next!=="done" && <p>Switch MetaMask to the organizer wallet ending <code>{config.owner.slice(-6)}</code>.</p>}
+        {next==="review" ? <RosterWizard owner={config.owner} busy={busy} onPrepare={dryPrepare} canPrepare={ready} walletAction={walletButton} walletHint={account && chain===44005 && !ready ? "Switch MetaMask to the organizer wallet ending "+config.owner.slice(-6)+" to continue." : ""}/> : <>
           <p className={styles.summary}><strong>{amount(draft.total)}</strong><span>{draft.entries.length} {draft.entries.length===1 ? "recipient" : "recipients"} · 7-day claim window</span></p>
           {draft.vault && <details className={styles.fold}><summary>Vault details</summary><a target="_blank" rel="noreferrer" href={addressUrl(draft.vault)}><code>{draft.vault}</code></a></details>}
           {next==="gas" && <><h2>Fund the Courier’s testnet gas</h2><p>This is a one-time 0.01 tQDAY transfer to the hosted service wallet. Courier uses this gas so claimers don’t have to pay.</p>
