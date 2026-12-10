@@ -60,17 +60,19 @@ try {
     ok(await p.getByRole("button", { name: "Switch to Aevum testnet" }).isVisible(), "wrong network -> Switch to Aevum testnet");
     await ctx.close();
   }
-  // Not eligible -> Scout reason -> signed appeal -> Mayor overturns -> counter updates
+  // Not eligible -> private case view (signed) -> signed appeal -> Mayor overturns -> counter updates
   {
     const { p, ctx } = await page(browser, { account: stranger });
     await p.getByRole("button", { name: "Connect wallet" }).first().click();
     await p.getByTestId("state-not-eligible").waitFor();
+    ok(!(await p.locator("body").innerText()).includes("Funded by"), "reason hidden until the wallet signs");
+    await p.getByTestId("show-case").click();
     await p.getByTestId("scout-reason").waitFor();
-    ok((await p.getByTestId("scout-reason").textContent()).includes("Funded by"), "stranger -> Not eligible + Scout's reason");
-    await p.getByRole("button", { name: "Appeal this flag →" }).click();
+    ok((await p.getByTestId("scout-reason").textContent()).includes("Funded by"), "stranger -> Not eligible this round + private reason after CaseView");
+    await p.getByRole("button", { name: /Ask for a review/ }).click();
     await p.getByLabel(/Why should this wallet be reconsidered/).fill("I funded this wallet from my own exchange account, not a farm.");
     await p.screenshot({ path: `${SHOTS}/appeal-form.png`, fullPage: true });
-    await p.getByRole("button", { name: "Sign appeal (free)" }).click();
+    await p.getByRole("button", { name: "Sign review request (free)" }).click();
     await p.getByTestId("appeal-status").filter({ hasText: "open" }).waitFor();
     ok(true, "signed appeal submitted -> open");
     await ctx.close();

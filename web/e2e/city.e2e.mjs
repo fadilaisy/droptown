@@ -5,7 +5,7 @@
 //   (web) NEXT_PUBLIC_RPC_URL=http://127.0.0.1:8545 next dev &
 //   node e2e/city.e2e.mjs   (SCOUT_REPORT=../agents/out/scout-report.json)
 // Seeds a test Scout report (8 flagged wallets, local only), relays 5 claims through the Courier,
-// then checks the city: stats, lit windows, the feed, Scout's reason on a flagged tower, and "Your house".
+// then checks the city: stats, lit windows, the feed, no public Scout reasons, and "Your house".
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { privateKeyToAccount } from "viem/accounts";
@@ -67,7 +67,7 @@ try {
   await p.locator(".city-art svg").waitFor();
   await p.getByText(`${c0} / 20`).waitFor();
   ok(true, `stats show ${c0} / 20 claimed before the new claims`);
-  ok(await p.locator('[data-pin="sybil"]').count() > 0, "flagged wallets put a ✕ pin on their tower");
+  ok(await p.locator('[data-pin="sybil"]').count() === 0, "restricted wallets get no public pin");
   await p.screenshot({ path: `${SHOTS}/city-0-before.png` });
 
   // 2. Five wallets claim through the Courier (gasless).
@@ -85,19 +85,11 @@ try {
   await p.waitForTimeout(1500);
   await p.screenshot({ path: `${SHOTS}/city-1-claims.png` });
 
-  // 3. Click a flagged tower: Scout's reason shows.
+  // 3. Scout's reasons are private: nothing in the public city names them.
   snap = await city();
-  const towerIdx = await p.evaluate(() => {
-    const pin = document.querySelector('[data-pin="sybil"]');
-    const [x, y] = pin.getAttribute("transform").match(/-?[\d.]+/g).map(Number);
-    let best = null, bd = 1e9;
-    document.querySelectorAll("[data-tower]").forEach((g) => { const b = g.getBBox(); const d = Math.hypot(b.x + b.width / 2 - x, b.y - (y + 12)); if (d < bd) { bd = d; best = g.dataset.tower; } });
-    return best;
-  });
-  await p.locator(`[data-tower="${towerIdx}"]`).dispatchEvent("click");
-  await p.locator('[data-testid="tower-panel"]').waitFor();
-  ok(await p.locator('[data-testid="tower-panel"] [data-testid="scout-reason"]').first().textContent().then((t) => /same address/.test(t)), "clicking a flagged tower shows Scout's reason");
-  await p.screenshot({ path: `${SHOTS}/city-2-scout-reason.png` });
+  ok(!JSON.stringify(snap).match(/same address|score|band|sybil|flagged/i), "/city carries no reasons, scores or restriction labels");
+  ok(!(await p.locator("body").innerText()).includes("same address"), "the city screen shows no Scout reason");
+  await p.screenshot({ path: `${SHOTS}/city-2-neutral.png` });
 
   // 4. Your house for the connected wallet.
   const house = p.locator('[data-testid="your-house"]');
