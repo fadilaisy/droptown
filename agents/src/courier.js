@@ -18,6 +18,7 @@
 //   POST /appeal          -> flagged wallet's signed appeal    POST /appeal/ruling -> a Mayor's signed ruling
 //   POST /review/decision -> one Mayor's signed approve/reject for a review-band wallet
 // Env VAULT_FROM_BLOCK: vault deploy block, so the feed does not scan the whole chain.
+// APPEALS_FILE (default out/appeals.json) is campaign-wide: keep one file across rounds so replay keeps history.
 import http from "node:http";
 import fs from "node:fs";
 import { createWalletClient } from "viem";

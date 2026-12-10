@@ -120,7 +120,7 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
       });
       svg.addEventListener("click", () => onSelect?.(null));
 
-      // Decorative train stays parked. Only a new Courier delivery starts motion.
+      // Only a new Courier delivery starts motion.
       let prev = 0;
       const frame = (now) => {
         raf = 0;

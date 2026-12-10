@@ -45,13 +45,19 @@ node scripts/two-round-preflight.js
 
 The preflight checks chain 44005, which key variables are set (never their values), and the vault's round, balance and Mayors. Last local check on 2026-12-10: the chain answered; this PC has no testnet keys configured. Stop if the chain is not 44005, a required key is missing, or the vault's Mayors are not the expected addresses.
 
+### Fast path: one confirmed Aevum payout (do this first)
+
+For QDay, prove one real payout before waiting for a round transition. Use a one-hour round. After step 1 below, check `out/round1/testnet-run.json`: `claimerTusd8` is `"100000"`, `claimerGasSpent` is `"0"`, and the claim step has a real explorer link. That is one confirmed Aevum payout. You can stop there for the payout milestone, then continue to round 2 later with the same short values.
+
+The helper's own defaults are 168 hours (seven days) and 192 hours. The demo values below are deliberate, so round 1 closes in one hour instead of seven days.
+
 ## 3. Round 1
 
-1. Set `ROUND_HOURS=168` and `COURIER_HOURS=192`, then run the helper. It deploys (or reuses `VAULT`), funds with one EIP-3009 signature, opens the round with 2-of-3 approval, grants the Courier, and relays one gasless claim:
+1. Set a short demo round, then run the helper. It deploys (or reuses `VAULT`), funds with one EIP-3009 signature, opens the round with 2-of-3 approval, grants the Courier, and relays one gasless claim:
 
    ```powershell
-   $env:ROUND_HOURS = "168"
-   $env:COURIER_HOURS = "192"   # round deadline + 24 h; round 2 still needs a fresh grant
+   $env:ROUND_HOURS = "1"       # QDay demo: one hour; use 168 for a production-like round
+   $env:COURIER_HOURS = "2"     # outlives round 1; round 2 still needs a fresh grant
    node scripts/testnet-path.js
    ```
 
@@ -77,7 +83,7 @@ The preflight checks chain 44005, which key variables are set (never their value
    ```powershell
    $env:CLAIMS_FILE = "out/round1/claims.json"
    $env:SCOUT_REPORT = "out/round1/scout-report.json"
-   $env:APPEALS_FILE = "out/round1/appeals.json"
+   $env:APPEALS_FILE = "out/appeals.json"   # campaign-wide: every round and replay reads this one file
    $env:CITY_STORE = "out/city-store.json"
    $env:VAULT_FROM_BLOCK = "<deploy block>"
    $env:PORT = "8787"
@@ -96,6 +102,7 @@ if (-not (Test-Path out/round2/optins.json)) { "[]" | Set-Content out/round2/opt
 $env:ROUND = "1"
 $env:FROM_BLOCK = "<deploy block>"
 $env:AMOUNT = "100000"
+$env:APPEALS_FILE = "out/appeals.json"   # same file: round-1 appeals feed round 2 and replay
 node src/next-round-cli.js out/round1/scout-report.json out/round2/optins.json out/round2/scout-report.json
 node src/merkle-cli.js out/round2/scout-report.json out/round2/claims.json
 ```
@@ -113,11 +120,11 @@ Record the printed round-2 root and total. The Courier must not be pointed at th
 
    The helper refuses a tUSD8 EIP-712 domain mismatch and checks the deployer's balance before signing.
 
-2. Mayor 0 proposes round 2 with a 168-hour deadline:
+2. Mayor 0 proposes round 2 with the same demo deadline (`$env:ROUND_HOURS`; one hour for the fast path):
 
    ```powershell
    $env:MAYOR_KEY = $env:DEPLOYER_KEY
-   node src/mayor.js propose-round out/round2/claims.json 168
+   node src/mayor.js propose-round out/round2/claims.json $env:ROUND_HOURS
    ```
 
 3. Read the proposal id with `node src/mayor.js status`, then Mayor 1 approves it:
@@ -131,11 +138,12 @@ Record the printed round-2 root and total. The Courier must not be pointed at th
 
 ## 6. Renew the Courier (writes, 2-of-3)
 
-The round-1 grant expires at `courierExpiry`, which is only 24 hours after round 1's deadline. Do not relay round-2 claims on it. Mayor 0 proposes a new grant for the round-2 total, with an expiry that covers round 2's 168-hour deadline plus 24 hours:
+The round-1 grant expires at `courierExpiry`. Do not relay round-2 claims on it. Mayor 0 proposes a new grant for the round-2 total, with an expiry that covers round 2's deadline plus 24 hours:
 
 ```powershell
+$env:COURIER_RENEW_HOURS = ([int]$env:ROUND_HOURS + 24)   # 25 for the demo, 192 for 168-hour rounds
 $env:MAYOR_KEY = $env:DEPLOYER_KEY
-node src/mayor.js propose-courier <courier address> <round-2 total> <per-claim amount> 192
+node src/mayor.js propose-courier <courier address> <round-2 total> <per-claim amount> $env:COURIER_RENEW_HOURS
 $env:MAYOR_KEY = $env:MAYOR_1_KEY
 node src/mayor.js approve <courier proposal id>
 ```
@@ -149,7 +157,7 @@ Restart the Courier with the round-2 files:
 ```powershell
 $env:CLAIMS_FILE = "out/round2/claims.json"
 $env:SCOUT_REPORT = "out/round2/scout-report.json"
-$env:APPEALS_FILE = "out/round2/appeals.json"
+$env:APPEALS_FILE = "out/appeals.json"   # same campaign-wide file: round-1 appeals stay visible
 $env:CITY_STORE = "out/city-store.json"   # same store: properties persist
 node src/courier.js
 ```
@@ -160,7 +168,7 @@ Capture the following from actual responses and receipts:
 
 - `out/round2/claims.json` root and total, and the `RoundActivated` tx.
 - `GET /city/evolution`: returning wallet keeps its `propertyId`; new wallet has `createdRound: 2`; round-1 claims remain in `claims` history.
-- `GET /city/replay?round=1`: `readOnly: true`, round-1 deliveries only, unchanged after round 2. The cutoff uses block **and log index**, so an event logged before `RoundActivated` in the same block stays in round 1.
+- `GET /city/replay?round=1`: `readOnly: true`, round-1 deliveries and round-1 appeal outcomes only, unchanged after round 2. The cutoff uses block **and log index**, so an event logged before `RoundActivated` in the same block stays in round 1. This works only because `APPEALS_FILE` is the same campaign-wide file in both rounds; never switch to `out/round2/appeals.json`.
 - `GET /city`: `claimListCurrent: true` after the new file and root agree; `false` during the transition, when the UI says the list is being checked instead of "Can claim".
 - Every tx hash from the CLI/run files and the explorer links. Do not type hashes by hand.
 - Courier `/relay` responses: amount, block, gasUsed (paid by the Courier), and the claimer's unchanged tQDAY balance.

@@ -56,6 +56,8 @@ export function createCourierApp(d) {
     const r = syncEligibility(cityStore, { round: o.round, claims: o.claims });
     eligibilityNote = r.recorded ? null : r.reason;
   }
+  // The appeal store is campaign-wide, like the city store. Replay filters by round and cut;
+  // never point APPEALS_FILE at a different file for each round.
   const cityFacts = (s) => ({ events: s.events, properties: s.properties, eligibility: s.eligibility, cases: appealCases(appeals.all()) });
 
   const json = (res, status, body) => {

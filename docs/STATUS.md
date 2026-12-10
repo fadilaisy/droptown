@@ -18,6 +18,14 @@ Nothing in this file was executed on the Aevum testnet.
 | P1 | Two-round runbook could not finish: Courier expired at round 1's deadline and the Scout report was assumed, not produced | `scripts/testnet-path.js` gives the Courier its own `COURIER_HOURS` (default `ROUND_HOURS + 24`) and writes `out/round1/scout-candidates.json`, `claims.json` and `testnet-run.json`. The runbook now generates the report with `scout-cli.js`, refills with `scripts/fund-vault.js`, opens round 2, and renews the Courier with a fresh 2-of-3 grant before claims. | `agents/test/e2e.runbook.anvil.test.js`: after the time jump the old grant cannot pay, a 2-of-3 renewal can. `e2e.testnet-path.anvil.test.js`: `courierExpiry > roundDeadline` and round-1 Scout inputs exist. |
 | P2 | Replay dropped events logged before the next round opened when both shared a block | `roundCut` records the next round-open's block and log index; `beforeCut` compares both. Same-block events with a lower log index stay in round N. | `agents/test/city-evolution.test.js`: `courier-set` at block 25 log 0 is in round-1 replay, `courier-revoked` at log 2 is not. |
 
+## Follow-up review on 3cded61
+
+| Finding | Fix | Evidence |
+|---|---|---|
+| Round 2 switched to `out/round2/appeals.json`, so replay would lose round-1 appeals | The runbook now uses one campaign-wide `out/appeals.json` for round 1, round 2, `next-round-cli` and replay. `courier-app.js` documents that the store must not be swapped per round. | `city-evolution.test.js`: round-1 appeal outcomes remain in round-1 replay after round 2 opens. |
+| The two-round demo waited seven days for round 1 | The runbook has a fast path with `ROUND_HOURS=1` and `COURIER_HOURS=2`. One confirmed Aevum payout is the first milestone; round 2 uses the same short values. | Helper defaults remain 168/192 for production-like rounds; the fast path is explicit. |
+| Railway and train art were still in the city | Removed `elevated-transit-supports`, `curved-transit-viaduct` and `transit-train` from `web/public/city-art.svg`, plus the stale comment in `CityCanvas.js`. | Source search has no railway, viaduct or train references. |
+
 ## Earlier code review findings on PR #4
 
 | # | Finding | Fix | Regression test | Fails on main? |
@@ -85,7 +93,7 @@ Count: 5 done (P0 scope), 7 partial, 6 missing.
 
 | Command | Result |
 |---|---|
-| `npx vitest run` (agents, Foundry on PATH) | 15 files, 128 tests passed, including HTTP integration and four anvil suites |
+| `npx vitest run` (agents, Foundry on PATH) | 15 files, 129 tests passed, including HTTP integration and four anvil suites |
 | `npx next build` (web) | compiled, 4 routes |
 | `node e2e/p0.e2e.mjs` (web, Chromium, stub Courier) | all checks passed |
 | `node e2e/claim.e2e.mjs` (web, Chromium, local anvil + real Courier) | ALL PASS: wallet rejection, private case, signed appeal, Mayor overturn, counter, gasless claim, already claimed |
@@ -107,7 +115,7 @@ Foundry (`anvil`, `forge`, `cast`) is installed under `C:\Users\Pongo\.kiro\crew
 - Real Aevum testnet evidence does not exist yet. The local-chain browser job does not prove testnet payouts.
 - Phone claim flow has not been run end to end at 390x844 (the phone city and eligibility flow has).
 - The `web-chain` CI job runs the real local chain and Courier in GitHub Actions and passed on `8f0a0b6`. It still does not prove an Aevum testnet payout.
-- "Railway" and the landing pop were not found in this repository's source search, so no related UI change is included here.
+- The landing pop exists only in the Vercel demo, not in this repository. It is not part of this P0 branch. The railway and train were removed from the city SVG.
 
 ## Backlog
 

@@ -155,6 +155,21 @@ describe("city evolution", () => {
     expect(live.foundation).toMatchObject({ courierAuthorized: false, courierRevoked: true });
   });
 
+  it("keeps round-1 appeal outcomes in replay from the campaign-wide case list", () => {
+    const events = [
+      { type: "round-open", roundId: 1, block: 1, log: 0, timestamp: 100, source: "chain", payload: {} },
+      { type: "round-open", roundId: 2, block: 2, log: 0, timestamp: 200, source: "chain", payload: {} },
+    ];
+    const cases = appealCases([
+      { wallet: A, round: 1, status: "overturned", submittedAt: new Date(150_000).toISOString(), ruledAt: new Date(160_000).toISOString() },
+      { wallet: A, round: 2, status: "open", submittedAt: new Date(250_000).toISOString() },
+    ]);
+    const properties = [{ wallet: A, propertyId: "p1", plot: { x: 1, y: 0 }, createdRound: 1 }];
+    const eligibility = { 1: { round: 1, rows: [{ wallet: A }] }, 2: { round: 2, rows: [{ wallet: A }] } };
+    const r1 = evolve({ mode: "replay", events, properties, eligibility, cases, uptoRound: 1 });
+    expect(r1.properties[0].appeal).toEqual({ outcome: "reinstated", effectiveRound: 2, retroactive: false });
+  });
+
   it("marks simulation output as simulated", () => {
     const sim = evolve({ mode: "simulation", events: [], properties: [] });
     expect(sim).toMatchObject({ simulated: true, readOnly: true });

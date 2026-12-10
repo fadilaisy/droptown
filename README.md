@@ -64,7 +64,7 @@ The Courier keeps a durable city store (`agents/src/city-store.js`, file `CITY_S
 
 The public city never lists a flagged wallet as a separate status. `GET /city` also carries `claimListCurrent`: while the claim file's root does not match the open round, the UI says the list is being checked instead of "Can claim".
 
-Scout's finding is a risk signal, not proof. A won appeal applies from the next round, never retroactively. Status: `docs/STATUS.md`. Two-round testnet runbook (not run yet): `docs/TESTNET_TWO_ROUNDS.md`.
+The appeals file is campaign-wide (`out/appeals.json` by default), so replay keeps each round's outcomes. Scout's finding is a risk signal, not proof. A won appeal applies from the next round, never retroactively. Status: `docs/STATUS.md`. Two-round testnet runbook (not run yet): `docs/TESTNET_TWO_ROUNDS.md`.
 ## Town loop: rounds and citizens
 
 Drop City runs in rounds. Each round has its own Merkle root, its own 2-of-3 Mayor approval and its own refill. A new round can only open after the last one's deadline.
