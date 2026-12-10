@@ -47,6 +47,17 @@ Findings 3 to 5 now have HTTP-level coverage in `agents/test/http.integration.te
 - `round-guard.js` is the single check for claim-list root and Scout-report round. `/appeal` rejects a different round or a report that is not for the open round. A stale report cannot restrict a wallet, grant an appeal, or feed Mayor review.
 - `courier.js` is a thin entry point; routes live in `courier-app.js` so the real server can be tested over HTTP.
 
+## Browser organizer flow (feat/organizer-metamask)
+
+| Part | State | Evidence |
+|---|---|---|
+| `/organize`: fund, propose round + Courier from MetaMask | Built | `web/e2e/organize.e2e.mjs` on a local chain in CI (`web-chain`) |
+| Second Mayor approves in the browser (2 of 3 kept) | Built | same e2e |
+| Courier `POST /claims`, kept only on on-chain root match | Built | `agents/test/http.integration.test.js`, `agents/test/vercel-courier.test.js` |
+| Connect switches MetaMask to Aevum | Built | `web/e2e/claim.e2e.mjs` |
+| Deploy a vault from the browser | Built | organize e2e checks code at the new address |
+| Real Aevum payout through the browser | Not run | needs the owner's MetaMask Mayors, tUSD8 and the live Courier |
+
 ## The 18 decisions
 
 | ID | Decision | Status | Evidence |

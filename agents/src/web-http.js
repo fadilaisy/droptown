@@ -1,4 +1,4 @@
-const route = /^(?:\/(?:health|view-context|relay|scout\/stats|appeals|case|city(?:\/evolution|\/replay)?|mayor\/cases|appeal(?:\/ruling)?|review(?:\/decision)?)|\/(?:quote|scout)\/0x[0-9a-fA-F]{40})$/;
+const route = /^(?:\/(?:health|view-context|relay|claims|scout\/stats|appeals|case|city(?:\/evolution|\/replay)?|mayor\/cases|appeal(?:\/ruling)?|review(?:\/decision)?)|\/(?:quote|scout)\/0x[0-9a-fA-F]{40})$/;
 
 export function courierPath(path) {
   return route.test(path);

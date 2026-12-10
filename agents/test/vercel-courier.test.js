@@ -68,3 +68,18 @@ describe("Courier Vercel adapter", () => {
     expect(statements.at(-1)).toMatch(/UPDATE/);
   });
 });
+
+describe("organizer claim list on the Vercel Courier", () => {
+  it("routes POST /claims and stores the checked list in the campaign bundle", async () => {
+    expect(courierPath("/claims")).toBe(true);
+    const statements = [];
+    const tx = Object.assign(async (q, ...values) => {
+      const text = q.join("?");
+      statements.push([text, values[0]]);
+      if (text.includes("SELECT")) return [{ bundle: { claims: { root: "0xold" }, scoutReport: { round: 1 } }, state: {} }];
+    }, { json: (v) => v });
+    await withCampaign({ begin: (fn) => fn(tx) }, "campaign", ({ bundle }) => ({ result: "ok", state: {}, bundle: { ...bundle, claims: { root: "0xnew" } } }));
+    const saved = statements.find(([t]) => t.includes("SET bundle"));
+    expect(saved[1]).toEqual({ claims: { root: "0xnew" }, scoutReport: { round: 1 } });
+  });
+});

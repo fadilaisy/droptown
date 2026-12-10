@@ -70,3 +70,19 @@ hostname a secret. Sign-in protection, wallet signatures, and the on-chain
 root check are separate controls. With a signed-out browser verify `/city`
 and `/city?sample=1` display the real round, and `/claim` uses only the connected
 wallet. Leave the existing demo on its existing deployment.
+
+## 4. Start a round from the browser (no terminal)
+
+Once the Courier and the frontend are live, organizers use `/organize`:
+
+1. Connect a Mayor wallet in MetaMask. Connect also switches MetaMask to Aevum (it adds the network if missing).
+2. Paste one wallet per line (`address, amount`), set the round length, press **Start airdrop**. MetaMask asks for one free
+   signature (EIP-3009 funding, only if the vault holds less than the list total) and two transactions (propose round, propose Courier).
+3. Switch MetaMask to a second Mayor and press **Approve**. The round opens on-chain (2 of 3).
+4. The page sends the list to the Courier (`POST /claims`). The Courier rebuilds the Merkle tree and stores it in the campaign
+   bundle only if its root equals the root the vault opened the round with. Any other list gets 409. No seed script is needed for later rounds.
+5. Listed wallets claim on `/claim` with 0 tQDAY.
+
+New organizers can deploy their own vault from the same page ("Create your own vault"). The browser deploys the exact bytecode
+CI checks against the Foundry build (`web/scripts/sync-vault-artifact.mjs --check`). A new vault needs its own Courier deployment
+(`VAULT`, `VAULT_FROM_BLOCK`, a seeded campaign row), because one Courier serves one vault.
