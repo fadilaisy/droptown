@@ -1,26 +1,18 @@
 import Link from "next/link";
-import { short } from "../lib/aevum";
+import { CITY_HOME, SAMPLE_CITY_PATH, short } from "../lib/aevum";
 
-const NAV = ["City", "Claim", "Scout", "Mayor", "Courier"];
-// Scout, Mayor and Courier have their own screens in Figma; for the hackathon their live data sits on the City screen.
-const LINKS = { City: "/city", Claim: "/claim" };
-
-export default function TopBar({ active, address, onConnect }) {
+export default function TopBar({ active, address, onConnect, sample = false, walletControl = true }) {
+  const city = sample ? SAMPLE_CITY_PATH : CITY_HOME;
   return (
     <header className="topbar">
-      <Link className="brand" href="/">Drop City</Link>
-      <nav style={{ display: "contents" }}>
-        {NAV.map((n) =>
-          LINKS[n] ? (
-            <Link key={n} className="nav" href={LINKS[n]} aria-current={active === n ? "page" : undefined}>{n}</Link>
-          ) : (
-            <span key={n} className="nav" title="Shown on the City screen for now">{n}</span>
-          ),
-        )}
+      <Link className="brand" href={city}>Drop City</Link>
+      <nav aria-label="Main navigation" className="main-nav">
+        <Link className="nav" href={city} aria-current={active === "City" ? "page" : undefined}>City</Link>
+        {!sample && <Link className="nav" href="/claim" aria-current={active === "Claim" ? "page" : undefined}>Claim</Link>}
       </nav>
       <div className="spacer" />
-      <span className="network">● Aevum testnet 44005</span>
-      <button className="wallet" onClick={onConnect}>{address ? short(address) : "Connect wallet"}</button>
+      <span className="network">{sample ? "Demo mode" : "● Aevum testnet 44005"}</span>
+      {!sample && walletControl && <button className="wallet" onClick={onConnect}>{address ? short(address) : "Connect wallet"}</button>}
     </header>
   );
 }
