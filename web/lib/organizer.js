@@ -119,7 +119,8 @@ export async function fund(account, vault, token, value) {
   const version = ["2", "1"].find((v) => sep(v) === onchain);
   if (!version) throw new Error("The token's signing domain is not the expected one. Nothing was signed.");
   const nonce = keccak256(toHex(`drop-city-${vault}-${Date.now()}-${Math.random()}`));
-  const validBefore = BigInt(Math.floor(Date.now() / 1000) + 3600);
+  // The token checks validBefore against block time, so count from the chain's clock, not the PC's.
+  const validBefore = (await pc.getBlock()).timestamp + 3600n;
   const signature = await writer(account).signTypedData({
     account,
     domain: { name, version, chainId: aevum.id, verifyingContract: getAddress(token) },
