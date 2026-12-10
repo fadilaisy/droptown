@@ -3,6 +3,7 @@
 // then the page hands the list to the Courier. Claimers then claim gasless on /claim.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "../../components/TopBar";
+import { isAddress } from "viem";
 import { short, txUrl, addressUrl, wib } from "../../lib/aevum";
 import { hasWallet, connect, switchToAevum, onWalletChange } from "../../lib/wallet";
 import { ACTIONS, TUSD8, reader, parseList, buildList, fmt, vaultState, courierState, courierVault, send, deployVault, fund, publishList } from "../../lib/organizer";
@@ -86,7 +87,8 @@ export default function OrganizePage() {
     setErr("");
     setBusy(name);
     try { await fn(); } catch (e) {
-      setErr(e.code === 4001 || /reject|denied/i.test(e.message) ? "You rejected it in the wallet. Nothing was sent." : e.shortMessage ?? e.message);
+      const first = String(e.shortMessage ?? e.message).split("\n")[0].slice(0, 220);
+      setErr(e.code === 4001 || /reject|denied/i.test(e.message) ? "You rejected it in the wallet. Nothing was sent." : first);
     } finally { setBusy(""); load(); }
   }
 
@@ -126,7 +128,10 @@ export default function OrganizePage() {
   });
 
   const onDeploy = () => run("deploy", async () => {
-    const d = await deployVault(me.address, { token: TUSD8, treasury: me.address, mayors: [me.address, deploy.m2, deploy.m3] });
+    const ms = [me.address, deploy.m2.trim(), deploy.m3.trim()];
+    if (!ms.every((m) => isAddress(m, { strict: false }))) throw new Error("Enter two valid Mayor addresses.");
+    if (new Set(ms.map((m) => m.toLowerCase())).size !== 3) throw new Error("The 3 Mayors must be 3 different wallets (you are Mayor 1).");
+    const d = await deployVault(me.address, { token: TUSD8, treasury: me.address, mayors: ms });
     setDeployed(d);
     add("Deployed a new vault", d.hash);
   });

@@ -120,7 +120,13 @@ try {
   await p.screenshot({ path: `${SHOTS}/organize-live.png`, fullPage: true });
 
   await p.getByText("New organizer? Create your own vault").click();
+  // The connected wallet is now Mayor B, so it becomes Mayor 1 of the new vault.
   await p.getByLabel("Mayor 2 address").fill(mayorB.address);
+  await p.getByLabel("Mayor 3 address").fill(other);
+  await p.getByTestId("org-deploy").click();
+  await until(p, p.getByText("3 different wallets"), "deploy-check", 10_000);
+  ok(true, "the page refuses a vault with a repeated Mayor before asking the wallet");
+  await p.getByLabel("Mayor 2 address").fill(mayorA.address);
   await p.getByLabel("Mayor 3 address").fill(other);
   await p.getByTestId("org-deploy").click();
   await until(p, p.getByTestId("org-deployed"), "deploy");
