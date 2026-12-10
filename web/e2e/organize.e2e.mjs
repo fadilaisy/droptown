@@ -107,7 +107,8 @@ try {
   await until(p, p.getByText("Proposed the Courier"), "start");
   const after = await pc.readContract({ address: token, abi: tokenAbi, functionName: "balanceOf", args: [getAddress(process.env.VAULT)] });
   ok(after >= total && after > before, `vault funded from the browser with one signature (${before} -> ${after} units)`);
-  ok(await p.getByText("you approved").first().isVisible(), "round and Courier proposals wait at 1 of 2");
+  await until(p, p.getByText("1 of 2 approvals · you approved").nth(1), "proposals");
+  ok(true, "round and Courier proposals wait at 1 of 2");
   ok(!(await p.getByTestId("org-approve").isVisible()), "the proposer cannot approve its own proposal again");
   await p.screenshot({ path: `${SHOTS}/organize-proposed.png`, fullPage: true });
 
