@@ -101,12 +101,12 @@ export function buildSnapshot({ events, claims, scout = {}, state, courier, vaul
  * Keeps vault events in memory and fetches only new blocks on each refresh (no WebSocket on Aevum).
  * fromBlock should be the vault's deploy block on the real testnet (VAULT_FROM_BLOCK).
  */
-export function createCityFeed({ publicClient, vault, fromBlock = 0n, minIntervalMs = 3000, maxTimestamps = 60 }) {
-  const events = [];
-  const times = new Map();
-  let next = BigInt(fromBlock);
-  let last = 0;
-  let head = null;
+export function createCityFeed({ publicClient, vault, fromBlock = 0n, minIntervalMs = 3000, maxTimestamps = 60, checkpoint }) {
+  const events = structuredClone(checkpoint?.events ?? []);
+  const times = new Map(events.filter((e) => e.time != null).map((e) => [e.block, e.time]));
+  let next = BigInt(checkpoint?.next ?? fromBlock);
+  let last = checkpoint?.last ?? 0;
+  let head = checkpoint?.head == null ? null : BigInt(checkpoint.head);
   let running = null;
 
   async function pull() {
@@ -131,6 +131,7 @@ export function createCityFeed({ publicClient, vault, fromBlock = 0n, minInterva
       await running;
     },
     events: () => events,
+    checkpoint: () => ({ events, next: next.toString(), head: head?.toString() ?? null, last }),
     head: () => head,
   };
 }

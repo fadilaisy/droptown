@@ -8,7 +8,7 @@ export function matchesRound(claims, state) {
   return Boolean(claims?.root && state?.root && String(claims.root).toLowerCase() === String(state.root).toLowerCase());
 }
 
-export function createCourier({ publicClient, walletClient, vault, claims: claimsSource, now = () => Math.floor(Date.now() / 1000) }) {
+export function createCourier({ publicClient, walletClient, vault, claims: claimsSource, now = () => Math.floor(Date.now() / 1000), receiptTimeout }) {
   const courier = walletClient.account.address;
   const inFlight = new Set();
   // A function is read on every call, so the list can never be older than the file on disk.
@@ -76,7 +76,7 @@ export function createCourier({ publicClient, walletClient, vault, claims: claim
       });
       // Aevum (cdk-erigon) prefers legacy (type-0) transactions.
       const hash = await walletClient.writeContract({ ...request, type: "legacy" });
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      const receipt = await publicClient.waitForTransactionReceipt({ hash, ...(receiptTimeout ? { timeout: receiptTimeout } : {}) });
       if (receipt.status !== "success") throw httpError(502, `tx reverted ${hash}`);
       return { hash, amount: entry.amount, blockNumber: receipt.blockNumber.toString(), gasUsed: receipt.gasUsed?.toString() };
     } catch (e) {
