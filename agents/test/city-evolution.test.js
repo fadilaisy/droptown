@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCityStore, normalizeEvent, plotFor } from "../src/city-store.js";
-import { evolve, STATUS } from "../src/evolution.js";
+import { evolve, STATUS, appealCases } from "../src/evolution.js";
 
 const W = (c) => "0x" + c.repeat(40);
 const A = W("a"), B = W("b"), C = W("c"), D = W("d");
@@ -124,8 +124,11 @@ describe("city evolution", () => {
     const cases = [{ wallet: C, state: "open" }];
     const open = evolve({ mode: "live", ...facts(), cases }).properties.find((p) => p.wallet === C);
     expect(open.status).toBe(STATUS.UNDER_REVIEW);
-    const won = evolve({ mode: "live", ...facts(), cases: [{ wallet: C, state: "upheld", effectiveRound: 3 }] }).properties.find((p) => p.wallet === C);
+    const won = evolve({ mode: "live", ...facts(), cases: appealCases([{ wallet: C, round: 2, status: "overturned", reason: "my own text", scoutReason: "private" }]) }).properties.find((p) => p.wallet === C);
     expect(won.appeal).toEqual({ outcome: "reinstated", effectiveRound: 3, retroactive: false });
+    expect(JSON.stringify(won)).not.toMatch(/my own text|private/);
+    const lost = evolve({ mode: "live", ...facts(), cases: appealCases([{ wallet: C, round: 2, status: "upheld" }]) }).properties.find((p) => p.wallet === C);
+    expect(lost.appeal.outcome).toBe("not reinstated");
     const words = JSON.stringify(evolve({ mode: "live", ...facts(), cases }));
     expect(words).not.toMatch(/sybil|fraud|flagged/i);
   });

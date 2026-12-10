@@ -26,7 +26,7 @@ export const STATUS = Object.freeze({
  * @param {object[]} p.events       normalized events (city-store), any order
  * @param {object[]} p.properties   store properties
  * @param {Record<string,{round:number,rows:{wallet:string,status:string}[]}>} [p.eligibility]
- * @param {{wallet:string,state:"open"|"upheld"|"denied",effectiveRound?:number}[]} [p.cases] appeal cases
+ * @param {{wallet:string,state:"open"|"overturned"|"upheld",effectiveRound?:number}[]} [p.cases] appeal cases (appealCases)
  * @param {number} [p.uptoRound]    replay: stop at this round
  * @param {number} [p.uptoBlock]    replay: ignore events after this block
  */
@@ -84,9 +84,11 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
       else if (inRound.get(round) === "reinstated") status = STATUS.REINSTATED;
       else if (inRound.has(round)) status = STATUS.ELIGIBLE;
       else status = STATUS.NOT_THIS_ROUND;
-      const appeal = c && c.state === "upheld"
-        ? { outcome: "reinstated", effectiveRound: c.effectiveRound ?? round + 1, retroactive: false }
-        : c ? { outcome: c.state, effectiveRound: null, retroactive: false } : null;
+      // appeals.js words: "overturned" = the flag was overturned (wallet wins), "upheld" = the flag stays.
+      const appeal = !c ? null
+        : c.state === "overturned" ? { outcome: "reinstated", effectiveRound: c.effectiveRound ?? round + 1, retroactive: false }
+        : c.state === "upheld" ? { outcome: "not reinstated", effectiveRound: null, retroactive: false }
+        : { outcome: "under review", effectiveRound: null, retroactive: false };
       return {
         propertyId: p.propertyId,
         plot: p.plot,
@@ -130,6 +132,15 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
       claimedThisRound: props.filter((p) => p.lit).length,
     },
   };
+}
+
+/**
+ * Appeal records (appeals.js) to private case states. Only status and timing, never the
+ * Scout reason or the wallet's own text: those stay in the private case view.
+ * A won appeal takes effect from the next round; it never pays the round it was flagged in.
+ */
+export function appealCases(appeals) {
+  return appeals.map((a) => ({ wallet: lc(a.wallet), round: a.round, state: a.status, effectiveRound: a.status === "overturned" ? a.round + 1 : null }));
 }
 
 function byChain(a, b) {

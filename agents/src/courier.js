@@ -10,6 +10,8 @@
 //   POST /review/decision -> one Mayor's signed approve/reject for a review-band wallet
 //   GET  /city            -> city screen snapshot: wallets (claimed / flagged / citizen), Courier cap, agent feed
 //                            Env VAULT_FROM_BLOCK: vault deploy block, so the feed does not scan the whole chain.
+//   GET  /city/evolution  -> live city from the durable store: stable properties, lights, deliveries (CITY_STORE)
+//   GET  /city/replay?round=N -> the same city as it stood at round N; read-only, computed from a copy
 import http from "node:http";
 import fs from "node:fs";
 import { createWalletClient } from "viem";
@@ -20,6 +22,8 @@ import { vaultAbi } from "./vault.js";
 import { createAppealStore, submitAppeal, resolveAppeal, scoutStats, APPEAL_WINDOW_SECONDS } from "./appeals.js";
 import { createReviewStore, recordReviewDecision, reportRound, reviewFilePath } from "./review.js";
 import { buildSnapshot, createCityFeed } from "./city.js";
+import { createCityStore } from "./city-store.js";
+import { evolve, appealCases } from "./evolution.js";
 
 const claims = JSON.parse(fs.readFileSync(process.env.CLAIMS_FILE ?? "out/claims.json", "utf8"));
 const publicClient = makePublic();
@@ -47,6 +51,16 @@ const reviews = createReviewStore(reviewFilePath());
 const mayors = () => Promise.all([0, 1, 2].map((i) => publicClient.readContract({ address: process.env.VAULT, abi: vaultAbi, functionName: "mayors", args: [BigInt(i)] })));
 const currentRound = async () => Number((await c.state()).round);
 const cityFeed = createCityFeed({ publicClient, vault: process.env.VAULT, fromBlock: BigInt(process.env.VAULT_FROM_BLOCK ?? 0) });
+const cityStore = createCityStore({ campaignId: `aevum-44005:${String(process.env.VAULT).toLowerCase()}`, file: process.env.CITY_STORE ?? "out/city-store.json" });
+async function syncCity() {
+  await cityFeed.refresh();
+  cityStore.appendEvents(cityFeed.events());
+  const round = await currentRound();
+  if (round > 0 && !cityStore.eligibility(round)) {
+    cityStore.recordEligibility(round, Object.entries(claims.claims ?? {}).map(([address, v]) => ({ address, amount: v.amount, status: v.status })));
+  }
+}
+const cityFacts = (s) => ({ events: s.events, properties: s.properties, eligibility: s.eligibility, cases: appealCases(appeals.all()) });
 
 // Per-IP rate limit: writes (relay, appeal) 10 / minute, reads 120 / minute.
 const hits = new Map();
@@ -96,6 +110,17 @@ http
           events: cityFeed.events(), claims, scout: loadReport(), state: await c.state(), courier: c.courier,
           vault: process.env.VAULT, explorer: EXPLORER, head: cityFeed.head(),
         }));
+      }
+      if (req.method === "GET" && url.pathname === "/city/evolution") {
+        await syncCity();
+        return json(res, 200, { chainId: 44005, vault: process.env.VAULT, explorer: EXPLORER, ...evolve({ mode: "live", ...cityFacts(cityStore.snapshot()) }) });
+      }
+      if (req.method === "GET" && url.pathname === "/city/replay") {
+        const round = Number(url.searchParams.get("round"));
+        if (!Number.isInteger(round) || round < 1) return json(res, 400, { error: "round must be a positive integer" });
+        const recorded = cityStore.rounds();
+        if (!recorded.includes(round)) return json(res, 404, { error: "no recorded history for this round", recorded });
+        return json(res, 200, evolve({ mode: "replay", ...cityFacts(cityStore.snapshot()), uptoRound: round }));
       }
       if (req.method === "GET" && url.pathname === "/appeals") return json(res, 200, appeals.all());
       if (req.method === "POST" && url.pathname === "/appeal") {
