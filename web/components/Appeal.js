@@ -4,7 +4,7 @@
 // Private: Scout's finding is shown only to the wallet's owner, after a free CaseView signature.
 // A won review applies from the next round; it never pays the round that was restricted.
 import { useEffect, useState } from "react";
-import { scoutInfo, sendAppeal, appealTypedData, caseView, caseViewTypedData } from "../lib/courier";
+import { scoutInfo, sendAppeal, appealTypedData, caseView, caseViewTypedData, viewContext, newNonce } from "../lib/courier";
 import { signClaim as signTyped } from "../lib/wallet";
 
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null);
@@ -44,8 +44,10 @@ export default function Appeal({ address }) {
     setBusy(true);
     try {
       const deadline = Math.floor(Date.now() / 1000) + 300;
-      const signature = await signTyped(address, caseViewTypedData({ wallet: address, deadline }));
-      setDetails(await caseView({ wallet: address, deadline, signature }));
+      const ctx = await viewContext();
+      const nonce = newNonce();
+      const signature = await signTyped(address, caseViewTypedData({ ctx, wallet: address, nonce, deadline }));
+      setDetails(await caseView({ wallet: address, campaign: ctx.campaign, round: ctx.round, nonce, deadline, signature }));
     } catch (e) {
       setErr(sigError(e));
     } finally {
@@ -61,7 +63,7 @@ export default function Appeal({ address }) {
       const td = appealTypedData({ wallet: address, round: info.round, reason, deadline });
       const signature = await signTyped(address, td);
       const appeal = await sendAppeal({ wallet: address, round: info.round, reason, deadline, signature });
-      setInfo({ ...info, appealStatus: appeal.status, canAppeal: false });
+      setDetails({ ...details, appealStatus: appeal.status, canAppeal: false, appeal });
       setOpen(false);
     } catch (e) {
       setErr(sigError(e));
@@ -70,7 +72,7 @@ export default function Appeal({ address }) {
     }
   }
 
-  const outcome = info?.appealStatus ? appealOutcome(info.appealStatus, info.round) : null;
+  const outcome = details?.appealStatus ? appealOutcome(details.appealStatus, details.round) : null;
   return (
     <section className="card state" data-testid="state-not-eligible">
       <h2 className="h2">Not eligible this round</h2>
@@ -80,20 +82,20 @@ export default function Appeal({ address }) {
         <p className="error" role="alert">Couldn’t check whether you can ask for a review.</p>
         <button className="btn secondary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
       </>}
-      {outcome && <p className="text" data-testid="appeal-status"><span className="tag light">{info.appealStatus}</span> {outcome}</p>}
-      {info?.appealWindowClosesAt && !info.appealStatus && <p className="hint">You can ask for a review until {when(info.appealWindowClosesAt)}.</p>}
+      {outcome && <p className="text" data-testid="appeal-status"><span className="tag light">{details.appealStatus}</span> {outcome}</p>}
+      {details?.appealWindowClosesAt && !details.appealStatus && <p className="hint">You can ask for a review until {when(details.appealWindowClosesAt)}.</p>}
       {info && info.status === "not eligible this round" && !details && (
         <button className="btn secondary" style={{ alignSelf: "flex-start" }} onClick={showDetails} disabled={busy} data-testid="show-case">
-          {busy ? "Check your wallet…" : "See why (private, free signature)"}
+          {busy ? "Check your wallet…" : "See my case (private, free signature)"}
         </button>
       )}
-      {details?.reason && (
+      {details && (
         <div className="request" data-testid="case-details">
-          <p className="text"><strong>Scout's finding (only you can see this):</strong> <span data-testid="scout-reason">{details.reason}</span></p>
+          {details.reason ? <p className="text"><strong>Scout's finding (only you can see this):</strong> <span data-testid="scout-reason">{details.reason}</span></p> : <p className="text" data-testid="no-finding">{details.pending ?? "Scout has no finding for this wallet. It is simply not on this round's list."}</p>}
           <p className="hint">{details.note}</p>
         </div>
       )}
-      {info?.canAppeal && !open && (
+      {details?.canAppeal && !open && (
         <button className="btn secondary" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>Ask for a review →</button>
       )}
       {open && (

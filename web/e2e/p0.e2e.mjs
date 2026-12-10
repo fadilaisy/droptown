@@ -68,6 +68,7 @@ const stub = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send(204, {});
   const url = new URL(req.url, "http://x");
   const scout = scoutIndex(report(), { now: () => now });
+  if (url.pathname === "/view-context") return send(200, { chainId: 44005, vault: W("e"), campaign: `aevum-44005:${W("e")}`, round });
   if (url.pathname === "/city") return send(200, cityNow());
   if (url.pathname === "/city/evolution") return send(200, { chainId: 44005, ...evolve({ mode: "live", events: store.events(), properties: store.properties(), eligibility: store.snapshot().eligibility, cases: appealCases([]) }) });
   if (url.pathname.startsWith("/scout/")) {

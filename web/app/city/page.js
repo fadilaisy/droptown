@@ -331,7 +331,7 @@ function CityScreen({ sample }) {
           </section>
         </section>
       </main>
-      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} />}
+      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} claimListCurrent={city.claimListCurrent !== false} />}
       <footer className="foot">
         Only tUSD8 on QDay Aevum testnet (chain 44005). Citizen ★ is list status for the next round, not a token.
         {city.vault && !city.sample && <> Vault <a href={addressUrl(city.vault)} target="_blank" rel="noreferrer">{short(city.vault)} ↗</a></>}

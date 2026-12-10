@@ -39,18 +39,29 @@ export const loadPending = () => {
 export const clearPending = () => localStorage.removeItem(KEY);
 
 // Scout accountability
-// Public: neutral status and whether the wallet can appeal. Never the reason.
+// Public: "eligible" or "not eligible this round". Nothing else: appeal rights are private.
 export const scoutInfo = (address) => call(`/scout/${address}`);
 /** Private: the wallet's own case (Scout's reason, its appeal) after a free CaseView signature. */
 export const caseView = (payload) =>
   call("/case", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-/** Same typed data as agents/src/privacy.js. Signing is free and moves no money. */
-export const caseViewTypedData = ({ wallet, deadline }) => ({
-  domain: { name: "DropCity Scout", version: "1", chainId: 44005 },
-  types: { CaseView: [{ name: "wallet", type: "address" }, { name: "deadline", type: "uint256" }] },
+/** Which vault, campaign and round a private view is signed for. Read it fresh before every signature. */
+export const viewContext = () => call("/view-context");
+/** Same typed data as agents/src/privacy.js. Bound to one vault + campaign + round, with a one-time nonce. Signing is free. */
+export const caseViewTypedData = ({ ctx, wallet, nonce, deadline }) => ({
+  domain: { name: "DropCity Scout", version: "2", chainId: ctx.chainId, verifyingContract: ctx.vault },
+  types: {
+    CaseView: [
+      { name: "wallet", type: "address" },
+      { name: "campaign", type: "string" },
+      { name: "round", type: "uint256" },
+      { name: "nonce", type: "bytes32" },
+      { name: "deadline", type: "uint256" },
+    ],
+  },
   primaryType: "CaseView",
-  message: { wallet, deadline: BigInt(deadline) },
+  message: { wallet, campaign: ctx.campaign, round: BigInt(ctx.round), nonce, deadline: BigInt(deadline) },
 });
+export const newNonce = () => `0x${Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 export const scoutStats = () => call("/scout/stats");
 export const sendAppeal = (payload) =>
   call("/appeal", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });

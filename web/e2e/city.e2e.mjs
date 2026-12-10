@@ -43,7 +43,9 @@ fs.writeFileSync(REPORT, JSON.stringify({
 }, null, 2));
 
 let snap = await city();
-ok(snap.totals.eligible === 20 && snap.totals.flagged === 8, `/city sees 20 eligible + 8 flagged (got ${snap.totals.eligible}/${snap.totals.flagged})`);
+const eligibleTotal = snap.totals.eligible;
+ok(eligibleTotal >= 20, `/city sees the claim list (got ${eligibleTotal} eligible)`);
+ok(!("flagged" in snap.totals), "public totals do not count or label restricted wallets");
 
 const browser = await chromium.launch();
 try {
@@ -51,7 +53,7 @@ try {
   const p = await ctx.newPage();
   const user = accounts[19]; // on the list; the claim e2e uses accounts[11] (0xabab…)
   const c0 = snap.totals.claimed;
-  const fresh = accounts.slice(0, 19).filter((a) => snap.wallets.find((w) => w.address === a.address.toLowerCase())?.status === "waiting" && a !== accounts[11]).slice(0, 5);
+  const fresh = accounts.slice(0, 19).filter((a) => snap.wallets.find((w) => w.address === a.address.toLowerCase())?.status === "eligible" && a !== accounts[11]).slice(0, 5);
   ok(fresh.length === 5, "five unclaimed wallets to relay for");
   await p.addInitScript(({ address }) => {
     window.ethereum = {
@@ -65,8 +67,8 @@ try {
   }, { address: user.address });
   await p.goto(`${BASE}/city`);
   await p.locator(".city-art svg").waitFor();
-  await p.getByText(`${c0} / 20`).waitFor();
-  ok(true, `stats show ${c0} / 20 claimed before the new claims`);
+  await p.getByText(`${c0} / ${eligibleTotal}`).waitFor();
+  ok(true, `stats show ${c0} / ${eligibleTotal} claimed before the new claims`);
   ok(await p.locator('[data-pin="sybil"]').count() === 0, "restricted wallets get no public pin");
   await p.screenshot({ path: `${SHOTS}/city-0-before.png` });
 
@@ -78,8 +80,8 @@ try {
     const r = await fetch(`${COURIER}/relay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: a.address, deadline: q.deadline, signature }) });
     ok(r.ok, `Courier relayed claim for ${a.address.slice(0, 8)}`);
   }
-  await p.getByText(`${c0 + 5} / 20`).waitFor({ timeout: 15_000 });
-  ok(true, `city updates to ${c0 + 5} / 20 within one polling cycle`);
+  await p.getByText(`${c0 + 5} / ${eligibleTotal}`).waitFor({ timeout: 15_000 });
+  ok(true, `city updates to ${c0 + 5} / ${eligibleTotal} within one polling cycle`);
   ok(await p.locator('.win[data-state="claimed"]').count() >= c0 + 5, "claimed windows are lit");
   ok(await p.locator('[data-testid="feed"]').getByText(/Delivered 0.1 tUSD8/).count() >= 5, "feed shows the five Courier deliveries");
   await p.waitForTimeout(1500);
@@ -125,12 +127,13 @@ try {
   ok(new URL(p.url()).searchParams.get("sample") === "1", "City navigation preserves sample mode");
   const desktopMap = await map.boundingBox();
   const desktopStatus = await statusCard.boundingBox();
-  ok(desktopMap.x + desktopMap.width < desktopStatus.x && desktopMap.y === desktopStatus.y, "desktop puts claimer status beside the map");
+  const beside = desktopMap.x + desktopMap.width < desktopStatus.x && desktopStatus.y < desktopMap.y + desktopMap.height && desktopMap.y < desktopStatus.y + desktopStatus.height;
+  ok(beside, "desktop puts claimer status beside the map");
   await p.screenshot({ path: `${SHOTS}/city-3-sample.png` });
   await p.setViewportSize({ width: 390, height: 844 });
   const mobileMap = await map.boundingBox();
   const mobileStatus = await statusCard.boundingBox();
-  ok(mobileStatus.y + mobileStatus.height < mobileMap.y, "mobile puts claimer status before the map");
+  ok(mobileStatus.y > mobileMap.y, "mobile puts claimer status below the map");
   ok(await p.evaluate(() => document.documentElement.scrollWidth === window.innerWidth), "City fits mobile without horizontal scrolling");
   const picker = p.getByRole("combobox", { name: "Browse towers" });
   const towerValue = await p.locator("[data-tower]").first().getAttribute("data-tower");

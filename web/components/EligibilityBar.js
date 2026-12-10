@@ -4,17 +4,20 @@
 import { useEffect, useRef } from "react";
 import { short } from "../lib/aevum";
 
-export default function EligibilityBar({ me, mine, round, onConnect }) {
+export default function EligibilityBar({ me, mine, round, onConnect, claimListCurrent = true }) {
   const bar = useRef(null);
   useEffect(() => {
     const h = bar.current?.offsetHeight ?? 0;
     document.documentElement.style.setProperty("--cta-h", `${h}px`);
     return () => document.documentElement.style.removeProperty("--cta-h");
-  }, [me, mine]);
+  }, [me, mine, claimListCurrent]);
   let text, action;
   if (!me) {
     text = "See if a wallet can claim this round. No gas needed.";
     action = <button className="btn primary" onClick={onConnect}>Check my eligibility</button>;
+  } else if (!claimListCurrent) {
+    text = "This round's list is still being checked against the chain. Try again shortly.";
+    action = <button className="btn secondary" onClick={onConnect}>Check again</button>;
   } else if (!mine || mine.status === "not eligible this round") {
     text = `${short(me)} is not on round ${round}'s list.`;
     action = <a className="btn secondary" href="/claim">See why or ask for a review</a>;

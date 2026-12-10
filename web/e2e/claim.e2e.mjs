@@ -3,6 +3,7 @@
 //   node e2e/claim.e2e.mjs
 // A tiny EIP-1193 wallet is injected; it signs with a test key inside Node.
 import { createRequire } from "node:module";
+import fs from "node:fs";
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(process.env.PLAYWRIGHT_PATH)); }
@@ -13,6 +14,23 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const SHOTS = process.env.SHOTS ?? "e2e/shots";
 const user = privateKeyToAccount("0x" + "ab".repeat(32)); // on the list, holds 0 tQDAY
 const stranger = privateKeyToAccount("0x" + "cd".repeat(32)); // not on the list
+
+// Seed two Scout flags so the appeal path and the false-positive counter are exercised.
+const REPORT = process.env.SCOUT_REPORT ?? "../agents/out/scout-report.json";
+const now = Math.floor(Date.now() / 1000);
+fs.writeFileSync(REPORT, JSON.stringify({
+  round: 1,
+  generatedAt: new Date().toISOString(),
+  publishedAt: now,
+  scored: [],
+  clean: [],
+  review: [],
+  sybil: [
+    { address: stranger.address, reason: "Funded by 0xbb with 7 others", flaggedAt: now - 60 },
+    { address: "0x" + "ee".repeat(20), reason: "Funded by 0xbb with 7 others", flaggedAt: now - 60 },
+  ],
+  summary: null,
+}, null, 2));
 
 async function page(browser, { account, chainId = 44005, reject = false }) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -83,6 +101,9 @@ try {
     });
     const again = await page(browser, { account: stranger });
     await again.p.getByRole("button", { name: "Connect wallet" }).first().click();
+    await again.p.getByTestId("state-not-eligible").waitFor();
+    // Appeal status is private too: open the case view again to see the ruling.
+    await again.p.getByTestId("show-case").click();
     await again.p.getByTestId("appeal-status").filter({ hasText: "overturned" }).waitFor();
     await again.p.getByTestId("scout-counter").filter({ hasText: "1 overturned" }).waitFor();
     ok((await again.p.getByTestId("scout-counter").textContent()).includes("50.0% of flags overturned"), "Mayor overturns -> counter shows 1 overturned, 50.0% of flags overturned");
