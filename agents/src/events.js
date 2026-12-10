@@ -20,7 +20,7 @@ export async function getLogsChunked(client, { address, fromBlock, toBlock }) {
 
 /** Map raw vault events to what the city draws. */
 export function toCityEvent(ev) {
-  const base = { block: Number(ev.blockNumber), tx: ev.transactionHash };
+  const base = { block: Number(ev.blockNumber), log: ev.logIndex != null ? Number(ev.logIndex) : null, tx: ev.transactionHash };
   switch (ev.eventName) {
     case "Claimed":
       return { ...base, kind: ev.args.relayer.toLowerCase() === ev.args.account.toLowerCase() ? "claim" : "courier-delivery",
