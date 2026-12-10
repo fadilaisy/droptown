@@ -17,7 +17,9 @@ import { courierPath, callCourier } from "../src/web-http.js";
 
 const organizerPaths = new Set(["/organizer/config", "/organizer/prepare", "/organizer/publish"]);
 function courierSigner() {
-  const key = String(process.env.COURIER_KEY ?? "").trim();
+    let key = String(process.env.COURIER_KEY ?? "").trim();
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) key = key.slice(1,-1).trim();
+  if (!key) throw Error("Courier signer is not configured for this deployment.");
   if (!/^(?:0x)?[0-9a-f]{64}$/i.test(key)) throw Error("A dedicated testnet Courier signer is required.");
   return privateKeyToAccount("0x" + key.replace(/^0x/i, ""));
 }
@@ -46,8 +48,10 @@ export default {
     if (organizerPaths.has(path)) {
       try {
         if (!process.env.ORGANIZER_ADDRESS || process.env.VAULT) return error("Wallet setup is not enabled for this deployment.", 503);
-        const signer = courierSigner();
-        return await organizerRoute(request, { publicClient: makePublic(), owner: process.env.ORGANIZER_ADDRESS, courier: signer.address, bytecode, manualVault: process.env.VAULT });
+        let signer;
+        try { signer = courierSigner(); }
+        catch { return error("The hosted Courier signer is missing or invalid. No wallet setup has started.", 503); }
+        return await organizerRoute(request, { publicClient: path === "/organizer/publish" ? makePublic() : undefined, owner: process.env.ORGANIZER_ADDRESS, courier: signer.address, bytecode, manualVault: process.env.VAULT });
       } catch { return error("Wallet setup is temporarily unavailable.", 503); }
     }
     if (!courierPath(path)) return error("not found", 404);
