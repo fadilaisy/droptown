@@ -73,8 +73,19 @@ async function open(browser, accounts, path, viewport = { width: 1280, height: 9
       },
     };
   }, accounts[0].address);
+  p.on("pageerror", (e) => console.log("[page error]", e.message));
+  p.on("console", (m) => { if (m.type() === "error") console.log("[console]", m.text()); });
   await p.goto(`${BASE}${path}`);
   return { p, ctx };
+}
+
+/** Wait, and on timeout print what the page said, so CI shows why. */
+async function until(p, locator, name, timeout = 60_000) {
+  try { await locator.waitFor({ timeout }); } catch (e) {
+    const alert = await p.locator("[role=alert], .error").allInnerTexts().catch(() => []);
+    await p.screenshot({ path: `${SHOTS}/organize-fail-${name}.png`, fullPage: true }).catch(() => {});
+    throw new Error(`${name}: ${e.message.split("\n")[0]} | page says: ${alert.join(" / ") || "(nothing)"}`);
+  }
 }
 
 const browser = await chromium.launch();
@@ -93,7 +104,7 @@ try {
   ok((await p.getByTestId("org-total").textContent()).includes(`2 wallets · ${tusd(total)} tUSD8`), `list of 2 wallets totals ${tusd(total)} tUSD8`);
 
   await p.getByTestId("org-start").click();
-  await p.getByText("Proposed the Courier").waitFor({ timeout: 60_000 });
+  await until(p, p.getByText("Proposed the Courier"), "start");
   const after = await pc.readContract({ address: token, abi: tokenAbi, functionName: "balanceOf", args: [getAddress(process.env.VAULT)] });
   ok(after >= total && after > before, `vault funded from the browser with one signature (${before} -> ${after} units)`);
   ok(await p.getByText("you approved").first().isVisible(), "round and Courier proposals wait at 1 of 2");
@@ -103,7 +114,7 @@ try {
   await p.evaluate(() => window.__use(1));
   await p.getByTestId("org-role").filter({ hasText: "Mayor 2 of 3" }).waitFor();
   await p.getByTestId("org-approve").click();
-  await p.getByTestId("org-live").filter({ hasText: "the Courier has it" }).waitFor({ timeout: 60_000 });
+  await until(p, p.getByTestId("org-live").filter({ hasText: "the Courier has it" }), "approve");
   ok(true, "second Mayor approves; round 2 opens on-chain and the Courier takes the list");
   await p.screenshot({ path: `${SHOTS}/organize-live.png`, fullPage: true });
 
@@ -111,7 +122,7 @@ try {
   await p.getByLabel("Mayor 2 address").fill(mayorB.address);
   await p.getByLabel("Mayor 3 address").fill(other);
   await p.getByTestId("org-deploy").click();
-  await p.getByTestId("org-deployed").waitFor({ timeout: 60_000 });
+  await until(p, p.getByTestId("org-deployed"), "deploy");
   const deployed = (await p.getByTestId("org-deployed").innerText()).match(/VAULT=(0x[0-9a-fA-F]{40})/)[1];
   ok((await pc.getCode({ address: deployed }))?.length > 2, `a new vault deploys from the browser (${deployed})`);
   await ctx.close();
@@ -121,7 +132,7 @@ try {
   await c.p.getByRole("button", { name: "Connect wallet" }).first().click();
   await c.p.getByRole("button", { name: "Review claim" }).click();
   await c.p.getByRole("button", { name: "Sign in wallet" }).click();
-  await c.p.getByTestId("claim-receipt-amount").waitFor({ timeout: 60_000 });
+  await until(c.p, c.p.getByTestId("claim-receipt-amount"), "claim");
   const got = await pc.readContract({ address: token, abi: tokenAbi, functionName: "balanceOf", args: [claimer.address] });
   const gas = await pc.getBalance({ address: claimer.address });
   ok(got === 200_000n, "claimer received 0.2 tUSD8 in round 2");
