@@ -6,7 +6,7 @@ import TopBar from "../../components/TopBar";
 import MiniHouse from "../../components/MiniHouse";
 import Appeal from "../../components/Appeal";
 import ScoutCounter from "../../components/ScoutCounter";
-import { short, tusd8, txUrl, addressUrl, wib, clock } from "../../lib/aevum";
+import { CITY_HOME, short, tusd8, txUrl, wib, clock } from "../../lib/aevum";
 import { hasWallet, connect, switchToAevum, signClaim, onWalletChange } from "../../lib/wallet";
 import { quote as getQuote, relay, reviveTypedData, savePending, loadPending, clearPending } from "../../lib/courier";
 
@@ -36,6 +36,7 @@ export default function ClaimPage() {
   const [q, setQ] = useState(null); // Courier quote
   const [phase, setPhase] = useState("idle"); // idle | ready | review | signing | relaying | done | not-eligible | claimed | paused | expired | error
   const [err, setErr] = useState("");
+  const [retryQuote, setRetryQuote] = useState(0);
   const [t, setT] = useState({}); // timeline: signedAt, pickedAt, hash, block
 
   const refresh = useCallback(async () => {
@@ -54,6 +55,9 @@ export default function ClaimPage() {
   // Check eligibility whenever the wallet or network changes.
   useEffect(() => {
     if (!wallet || wallet.chainId !== AEVUM) return;
+    setPhase("checking");
+    setT({});
+    setQ(null);
     let stop = false;
     (async () => {
       setErr("");
@@ -76,7 +80,7 @@ export default function ClaimPage() {
     return () => {
       stop = true;
     };
-  }, [wallet]);
+  }, [wallet, retryQuote]);
 
   async function onConnect() {
     if (!hasWallet()) return setErr("No wallet found. Install MetaMask or another EVM wallet.");
@@ -88,12 +92,12 @@ export default function ClaimPage() {
   }
 
   async function deliver(payload) {
+    setErr("");
     setPhase("relaying");
-    setT((x) => ({ ...x, pickedAt: clock() }));
     try {
       const res = await relay(payload);
       clearPending();
-      setT((x) => ({ ...x, hash: res.hash, block: res.blockNumber }));
+      setT((x) => ({ ...x, pickedAt: clock(), hash: res.hash, block: res.blockNumber }));
       setPhase("done");
     } catch (e) {
       if (e.status === 503) {
@@ -129,7 +133,7 @@ export default function ClaimPage() {
 
   async function onRetryPending() {
     const p = loadPending();
-    if (!p) return setPhase("ready");
+    if (!p || p.account?.toLowerCase() !== wallet?.address.toLowerCase()) return setRetryQuote((n) => n + 1);
     if (Number(p.deadline) < Date.now() / 1000) {
       clearPending();
       return setPhase("expired");
@@ -140,137 +144,111 @@ export default function ClaimPage() {
   const wrongNetwork = wallet && wallet.chainId !== AEVUM;
   const msg = q?.typedData?.message;
   const amount = q?.amount ?? msg?.amount;
-  const step = phase === "done" || phase === "relaying" ? 3 : ["review", "signing"].includes(phase) ? 2 : 1;
+  const visiblePhase = !wallet ? "idle" : wrongNetwork ? "wrong-network" : phase;
+  const review = ["review", "signing"].includes(visiblePhase);
+  const delivery = ["relaying", "done"].includes(visiblePhase);
+  const step = delivery ? 3 : review ? 2 : 1;
+  const txHash = typeof t.hash === "string" && /^0x[0-9a-f]{64}$/i.test(t.hash) ? t.hash : null;
 
   return (
     <>
-      <TopBar active="Claim" address={wallet?.address} onConnect={onConnect} />
-      <main className="body">
+      <TopBar active="Claim" walletControl={false} />
+      <main className="body claim-flow">
         <div>
           <h1 className="h1">Claim your tUSD8</h1>
           <p className="lede">You sign a message. The Courier sends the transaction and pays the gas. You need 0 tQDAY.</p>
-          <ScoutCounter />
         </div>
 
-        <div className="row3">
-          {/* 1 · Check eligibility */}
-          <section className="card" data-active={String(step === 1)} aria-label="Step 1: Check eligibility">
-            <h2 className="h2">1 · Check eligibility</h2>
+        {["idle", "wrong-network", "checking", "ready"].includes(visiblePhase) && (
+          <section className="card" aria-label="Step 1: Check eligibility">
             <span className="tag">Step 1 of 3</span>
-            <KV k="Connected wallet" v={wallet ? short(wallet.address) : "Not connected"} testid="wallet" />
-            <KV k="Network" v={wrongNetwork ? `Wrong network (${wallet.chainId})` : "QDay Aevum testnet (44005)"} />
-            <div className="kv">
-              <span className="k">In Merkle list</span>
-              <span className="v" style={{ fontWeight: 400 }}>
-                {q && !wrongNetwork ? (
-                  <span className="tag light" data-testid="eligibility">{q.eligible ? "✓ Eligible" : "✕ Not eligible"}</span>
-                ) : (
-                  "—"
-                )}
-              </span>
-            </div>
-            <KV k="Amount" v={amount ? `${tusd8(amount)} tUSD8` : "—"} testid="amount" />
-            <KV k="Gas you pay" v="0 tQDAY" />
-            {!wallet ? (
-              <button className="btn primary block" onClick={onConnect}>Connect wallet</button>
-            ) : wrongNetwork ? (
-              <button className="btn primary block" onClick={() => switchToAevum().then(refresh).catch((e) => setErr(e.message))}>
-                Switch to Aevum testnet
-              </button>
-            ) : (
-              <button className="btn primary block" disabled={phase !== "ready"} onClick={() => setPhase("review")}>
-                Sign claim (no gas)
-              </button>
-            )}
-            {err && step === 1 && <p className="error" role="alert">{err}</p>}
+            <h2 className="h2">Check eligibility</h2>
+            {visiblePhase === "idle" && <>
+              <p className="text">Connect the wallet you registered for this airdrop.</p>
+              <button className="btn primary" onClick={onConnect}>Connect wallet</button>
+            </>}
+            {visiblePhase === "wrong-network" && <>
+              <p className="text">Your wallet is on another network. Switch to QDay Aevum to continue.</p>
+              <button className="btn primary" onClick={() => switchToAevum().then(refresh).catch((e) => setErr(e.message))}>Switch to Aevum testnet</button>
+            </>}
+            {visiblePhase === "checking" && <p role="status">Checking eligibility…</p>}
+            {visiblePhase === "ready" && <>
+              <KV k="Your wallet" v={short(wallet.address)} testid="wallet" />
+              <KV k="Eligibility" v="✓ Eligible" testid="eligibility" />
+              <KV k="You receive" v={`${tusd8(amount)} tUSD8`} testid="amount" />
+              <button className="btn primary" onClick={() => setPhase("review")}>Review claim</button>
+            </>}
+            {err && <p className="error" role="alert">{err}</p>}
           </section>
+        )}
 
-          {/* 2 · Sign in wallet */}
-          <section className="card" data-active={String(step === 2)} aria-label="Step 2: Sign in wallet">
-            <h2 className="h2">2 · Sign in wallet</h2>
-            <span className="tag">Step 2 of 3</span>
-            <div className="request">
-              <p className="title">Signature request (no gas)</p>
-              {amount && (
-                <p className="plain" data-testid="plain-line">
-                  This lets the Courier deliver {Number(tusd8(amount))} tUSD8 to you. You pay no gas.
-                </p>
-              )}
-              <KV k="Type" v="Claim (EIP-712 typed data)" />
-              <KV k="Contract" v={q?.typedData ? `AirdropVault ${short(q.typedData.domain.verifyingContract)}` : "AirdropVault"} />
-              <KV k="account" v={msg ? `${short(msg.account)} (you)` : "—"} />
-              <KV k="amount" v={msg ? `${msg.amount} (${Number(tusd8(msg.amount))} tUSD8)` : "—"} />
-              <KV k="relayer" v={msg ? `Courier ${short(msg.courier, 2, 2)}` : "—"} />
-              <KV k="deadline" v={msg ? wib(msg.deadline) : "—"} />
-              <KV k="round" v={msg ? String(msg.round) : "—"} />
-              {(phase === "review" || phase === "signing") && (
-                <div className="btns">
-                  <button className="btn secondary" onClick={() => { setErr(""); setPhase("ready"); }} disabled={phase === "signing"}>Reject</button>
-                  <button className="btn primary" onClick={onSign} disabled={phase === "signing"}>
-                    {phase === "signing" ? "Check your wallet…" : "Sign"}
-                  </button>
-                </div>
-              )}
-            </div>
-            {err && step === 2 && <p className="error" role="alert">{err}</p>}
-            <p className="hint">Your wallet shows the same fields. Signing is free and sends no transaction.</p>
-          </section>
+        {review && <section className="card" aria-label="Step 2: Review and sign">
+          <span className="tag">Step {step} of 3</span>
+          <h2 className="h2">Review and sign</h2>
+          {amount && <p className="plain" data-testid="plain-line">
+            This lets the Courier deliver {Number(tusd8(amount))} tUSD8 to you. You pay no gas.
+          </p>}
+          <details className="request">
+            <summary>Signature details</summary>
+            <KV k="Type" v="Claim (EIP-712 typed data)" />
+            <KV k="Contract" v={q?.typedData ? `AirdropVault ${short(q.typedData.domain.verifyingContract)}` : "AirdropVault"} />
+            {msg && <>
+              <KV k="Wallet" v={`${short(msg.account)} (you)`} />
+              <KV k="Amount" v={`${tusd8(msg.amount)} tUSD8`} />
+              <KV k="Courier" v={short(msg.courier)} />
+              <KV k="Deadline" v={wib(msg.deadline)} />
+              <KV k="Round" v={String(msg.round)} />
+            </>}
+          </details>
+          <p className="hint">Signing is free and doesn't send a transaction from your wallet.</p>
+          {err && <p className="error" role="alert">{err}</p>}
+          <div className="btns">
+            <button className="btn primary" onClick={onSign} disabled={visiblePhase === "signing"}>
+              {visiblePhase === "signing" ? "Check your wallet…" : "Sign in wallet"}
+            </button>
+            <button className="btn secondary" onClick={() => { setErr(""); setPhase("ready"); }} disabled={visiblePhase === "signing"}>Back to eligibility</button>
+          </div>
+        </section>}
 
-          {/* 3 · Courier delivers */}
-          <section className="card" data-active={String(step === 3)} aria-label="Step 3: Courier delivers">
-            <h2 className="h2">3 · Courier delivers</h2>
-            <span className="tag">Step 3 of 3</span>
-            <Step done={t.signedAt} label="Signed" meta={t.signedAt} />
-            <Step done={t.pickedAt} label="Courier picked it up" meta={t.pickedAt} />
-            <Step
-              done={t.hash}
-              label="Sent to chain"
-              meta={t.hash && <a href={txUrl(t.hash)} target="_blank" rel="noreferrer">tx {short(t.hash)} ↗</a>}
-            />
-            <Step done={t.block} label="Confirmed" meta={t.block && `block ${Number(t.block).toLocaleString("en-US")}`} />
-            <div className="mini-city">
-              <span className="caption">Your house in the city</span>
-              <MiniHouse lit={phase === "done" || phase === "claimed"} />
-            </div>
-            <div className="btns">
-              <a className="btn secondary" href={t.hash ? txUrl(t.hash) : wallet ? addressUrl(wallet.address) : "#"} target="_blank" rel="noreferrer" aria-disabled={!wallet}>
-                View in explorer ↗
-              </a>
-              <a className="btn secondary" href="/">Back to city</a>
-            </div>
-          </section>
-        </div>
+        {delivery && <section className="card" aria-label="Step 3: Courier delivers">
+          <span className="tag">Step 3 of 3</span>
+          <h2 className="h2">{visiblePhase === "done" ? "Claim confirmed" : "Courier is sending your claim"}</h2>
+          {visiblePhase === "done" && amount != null && (
+            <p className="claim-amount" data-testid="claim-receipt-amount">{tusd8(amount)} <span>tUSD8 claimed</span></p>
+          )}
+          <Step done={t.signedAt} label="Signed" meta={t.signedAt} />
+          <Step done={t.block} label="Confirmed" meta={t.block && `block ${Number(t.block).toLocaleString("en-US")}`} />
+          <div className="mini-city">
+            <span className="caption">Your house in the city</span>
+            <MiniHouse lit={visiblePhase === "done"} />
+          </div>
+          {txHash && <a className="btn secondary" href={txUrl(txHash)} target="_blank" rel="noreferrer">View transaction in explorer ↗</a>}
+        </section>}
 
-        {/* Other states (only the one that applies is shown) */}
-        {phase === "not-eligible" && wallet && <Appeal address={wallet.address} />}
-        {phase === "claimed" && (
-          <section className="card state" data-testid="state-claimed">
-            <h2 className="h2">Already claimed</h2>
-            <p className="text">
-              {t.hash ? <a href={txUrl(t.hash)} target="_blank" rel="noreferrer">tx {short(t.hash)} ↗</a> : <a href={addressUrl(wallet?.address)} target="_blank" rel="noreferrer">See your wallet in the explorer ↗</a>}
-            </p>
-          </section>
-        )}
-        {phase === "paused" && (
-          <section className="card state" data-testid="state-paused">
-            <h2 className="h2">Courier paused</h2>
-            <p className="text">Courier was revoked or hit its cap. Your signature is saved; it will be sent when the Courier is back.</p>
-            <button className="btn secondary" style={{ alignSelf: "flex-start" }} onClick={onRetryPending}>Try again</button>
-          </section>
-        )}
-        {phase === "expired" && (
-          <section className="card state" data-testid="state-expired">
-            <h2 className="h2">Signature expired</h2>
-            <p className="text">The signature's deadline passed. Sign again.</p>
-            <button className="btn primary" style={{ alignSelf: "flex-start" }} onClick={() => setPhase("review")}>Sign again</button>
-          </section>
-        )}
-        {phase === "error" && (
-          <section className="card state" data-testid="state-error">
-            <h2 className="h2">Something went wrong</h2>
-            <p className="error" role="alert">{err}</p>
-          </section>
-        )}
+        {visiblePhase === "not-eligible" && <Appeal key={wallet.address} address={wallet.address} />}
+        {visiblePhase === "claimed" && <section className="card state" data-testid="state-claimed">
+          <h2 className="h2">Already claimed</h2>
+          <p className="text">This wallet has already received its tokens for this round.</p>
+          <MiniHouse lit />
+        </section>}
+        {visiblePhase === "paused" && <section className="card state" data-testid="state-paused">
+          <h2 className="h2">Courier unavailable</h2>
+          <p className="text">Your signature is saved. Retry when Courier is available.</p>
+          <button className="btn primary" onClick={onRetryPending}>Retry delivery</button>
+        </section>}
+        {visiblePhase === "expired" && <section className="card state" data-testid="state-expired">
+          <h2 className="h2">Signature expired</h2>
+          <p className="text">The deadline passed. Check eligibility again to get a fresh claim.</p>
+          <button className="btn primary" onClick={() => setRetryQuote((n) => n + 1)}>Check eligibility again</button>
+        </section>}
+        {visiblePhase === "error" && <section className="card state" data-testid="state-error">
+          <h2 className="h2">Couldn’t check your claim</h2>
+          <p className="error" role="alert">{err}</p>
+          <button className="btn primary" onClick={() => setRetryQuote((n) => n + 1)}>Check eligibility again</button>
+        </section>}
+
+        <a className="btn secondary" href={CITY_HOME}>Back to city</a>
+        <ScoutCounter />
       </main>
     </>
   );

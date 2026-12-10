@@ -12,7 +12,7 @@ export default function ScoutCounter() {
   const pct = (s.falsePositiveRate * 100).toFixed(1);
   return (
     <p className="hint" data-testid="scout-counter">
-      Scout this round: {s.flagged} flagged · {s.appealed} appealed · {s.overturned} overturned by Mayors ({pct}% false positives) · {s.open} open
+      Scout this round: {s.flagged} flagged · {s.appealed} appealed · {s.overturned} overturned by Mayors ({pct}% of flags overturned) · {s.open} open
     </p>
   );
 }

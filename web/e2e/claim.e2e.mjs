@@ -68,7 +68,7 @@ try {
     await p.getByTestId("scout-reason").waitFor();
     ok((await p.getByTestId("scout-reason").textContent()).includes("Funded by"), "stranger -> Not eligible + Scout's reason");
     await p.getByRole("button", { name: "Appeal this flag →" }).click();
-    await p.getByLabel("Why is Scout wrong?").fill("I funded this wallet from my own exchange account, not a farm.");
+    await p.getByLabel(/Why should this wallet be reconsidered/).fill("I funded this wallet from my own exchange account, not a farm.");
     await p.screenshot({ path: `${SHOTS}/appeal-form.png`, fullPage: true });
     await p.getByRole("button", { name: "Sign appeal (free)" }).click();
     await p.getByTestId("appeal-status").filter({ hasText: "open" }).waitFor();
@@ -83,7 +83,7 @@ try {
     await again.p.getByRole("button", { name: "Connect wallet" }).first().click();
     await again.p.getByTestId("appeal-status").filter({ hasText: "overturned" }).waitFor();
     await again.p.getByTestId("scout-counter").filter({ hasText: "1 overturned" }).waitFor();
-    ok((await again.p.getByTestId("scout-counter").textContent()).includes("50.0% false positives"), "Mayor overturns -> counter shows 1 overturned, 50.0% false positives");
+    ok((await again.p.getByTestId("scout-counter").textContent()).includes("50.0% of flags overturned"), "Mayor overturns -> counter shows 1 overturned, 50.0% of flags overturned");
     await again.p.screenshot({ path: `${SHOTS}/appeal-overturned.png`, fullPage: true });
     await again.ctx.close();
   }
@@ -92,8 +92,8 @@ try {
     const { p, ctx } = await page(browser, { account: user, reject: true });
     await p.getByRole("button", { name: "Connect wallet" }).first().click();
     await p.getByTestId("eligibility").filter({ hasText: "Eligible" }).waitFor();
-    await p.getByRole("button", { name: "Sign claim (no gas)" }).click();
-    await p.getByRole("button", { name: "Sign", exact: true }).click();
+    await p.getByRole("button", { name: "Review claim" }).click();
+    await p.getByRole("button", { name: "Sign in wallet", exact: true }).click();
     await p.getByText("You rejected the signature").waitFor();
     ok(true, "reject -> nothing sent, can retry");
     await ctx.close();
@@ -105,11 +105,12 @@ try {
     await p.getByTestId("eligibility").filter({ hasText: "✓ Eligible" }).waitFor();
     ok((await p.getByTestId("amount").textContent()) === "0.100000 tUSD8", "eligible, amount 0.100000 tUSD8");
     await p.screenshot({ path: `${SHOTS}/claim-1-eligible.png`, fullPage: true });
-    await p.getByRole("button", { name: "Sign claim (no gas)" }).click();
+    await p.getByRole("button", { name: "Review claim" }).click();
     ok((await p.getByTestId("plain-line").textContent()).includes("deliver 0.1 tUSD8"), "plain-language line shown");
     await p.screenshot({ path: `${SHOTS}/claim-2-review.png`, fullPage: true });
-    await p.getByRole("button", { name: "Sign", exact: true }).click();
+    await p.getByRole("button", { name: "Sign in wallet", exact: true }).click();
     await p.getByText(/^block /).waitFor({ timeout: 20000 });
+    ok(await p.getByRole("link", { name: "View transaction in explorer" }).isVisible(), "confirmed -> transaction receipt link");
     ok((await p.getByTestId("window").getAttribute("fill")) === "var(--lit)", "confirmed -> window lit");
     await p.screenshot({ path: `${SHOTS}/claim-3-confirmed.png`, fullPage: true });
     await ctx.close();

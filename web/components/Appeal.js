@@ -12,14 +12,22 @@ const STATUS = {
 
 export default function Appeal({ address }) {
   const [info, setInfo] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    scoutInfo(address).then(setInfo).catch(() => setInfo({ flagged: false }));
-  }, [address]);
+    let cancelled = false;
+    setInfo(null);
+    setLoadFailed(false);
+    scoutInfo(address)
+      .then((data) => { if (!cancelled) setInfo(data); })
+      .catch(() => { if (!cancelled) setLoadFailed(true); });
+    return () => { cancelled = true; };
+  }, [address, attempt]);
 
   async function submit() {
     setErr("");
@@ -42,6 +50,11 @@ export default function Appeal({ address }) {
     <section className="card state" data-testid="state-not-eligible">
       <h2 className="h2">Not eligible</h2>
       <p className="text">This wallet is not in the approved list.</p>
+      {!info && !loadFailed && <p role="status">Checking whether Scout flagged this wallet…</p>}
+      {loadFailed && <>
+        <p className="error" role="alert">Couldn’t load Scout’s reason or check whether you can appeal.</p>
+        <button className="btn secondary" onClick={() => setAttempt((n) => n + 1)}>Retry Scout details</button>
+      </>}
       {info?.flagged && (
         <p className="text" data-testid="scout-reason"><strong>Scout's reason:</strong> {info.reason}</p>
       )}
@@ -52,7 +65,7 @@ export default function Appeal({ address }) {
       ) : null}
       {open && (
         <div className="request">
-          <label className="title" htmlFor="appeal-reason">Why is Scout wrong? (a Mayor reads this)</label>
+          <label className="title" htmlFor="appeal-reason">Why should this wallet be reconsidered? A Mayor will read your explanation.</label>
           <textarea id="appeal-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} style={{ font: "inherit", fontSize: 13, padding: 8, borderRadius: 8, border: "1px solid var(--line)" }} />
           <p className="hint">Signing is free and proves you own this wallet. 10 to 500 characters.</p>
           <div className="btns">

@@ -12,7 +12,8 @@
     "watch": "node src/events-cli.js",
     "abi": "node -e \"const fs=require('fs');fs.writeFileSync('src/abi/AirdropVault.json',JSON.stringify(JSON.parse(fs.readFileSync('../contracts/out/AirdropVault.sol/AirdropVault.json')).abi,null,1))\"",
     "local-demo": "node scripts/local-demo.js",
-    "next-round": "node src/next-round-cli.js"
+    "next-round": "node src/next-round-cli.js",
+    "review": "node src/review-cli.js"
   },
   "keywords": [],
   "author": "",

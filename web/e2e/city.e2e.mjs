@@ -1,0 +1,157 @@
+// UI end-to-end check of the city screen against a local chain + Courier.
+//   anvil --chain-id 44005 --hardfork shanghai &
+//   cd agents && node scripts/local-demo.js $(node ../web/e2e/city.e2e.mjs --addresses)
+//   (agents) set -a; . out/local.env; set +a; COURIER_KEY=$COURIER_KEY VAULT=$VAULT node src/courier.js &
+//   (web) NEXT_PUBLIC_RPC_URL=http://127.0.0.1:8545 next dev &
+//   node e2e/city.e2e.mjs   (SCOUT_REPORT=../agents/out/scout-report.json)
+// Seeds a test Scout report (8 flagged wallets, local only), relays 5 claims through the Courier,
+// then checks the city: stats, lit windows, the feed, Scout's reason on a flagged tower, and "Your house".
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import { privateKeyToAccount } from "viem/accounts";
+
+const keys = Array.from({ length: 20 }, (_, i) => "0x" + (0xa0 + i).toString(16).repeat(32));
+const accounts = keys.map((k) => privateKeyToAccount(k));
+if (process.argv.includes("--addresses")) {
+  console.log(accounts.map((a) => a.address).join(" "));
+  process.exit(0);
+}
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(process.env.PLAYWRIGHT_PATH)); }
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const COURIER = process.env.COURIER_URL ?? "http://localhost:8787";
+const SHOTS = process.env.SHOTS ?? "e2e/shots";
+const REPORT = process.env.SCOUT_REPORT ?? "../agents/out/scout-report.json";
+const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); console.log("ok -", msg); };
+const city = async () => (await fetch(`${COURIER}/city`)).json();
+
+// 1. Seed a Scout report: 8 wallets funded by one address (test data, local chain only).
+const farm = "0x" + "bb02".repeat(10);
+const flagged = Array.from({ length: 8 }, (_, i) => privateKeyToAccount("0x" + (0xc0 + i).toString(16).repeat(32)).address);
+fs.writeFileSync(REPORT, JSON.stringify({
+  round: 1,
+  generatedAt: new Date().toISOString(),
+  scored: [],
+  clean: accounts.map((a) => ({ address: a.address, amount: "100000" })),
+  review: [],
+  sybil: flagged.map((address) => ({ address, score: 80, band: "flagged", reason: `Flagged (score 80): wallet was funded by the same address as 7 other claimants.`, funder: farm })),
+  clusters: [{ funder: farm, members: flagged }],
+  summary: null,
+}, null, 2));
+
+let snap = await city();
+ok(snap.totals.eligible === 20 && snap.totals.flagged === 8, `/city sees 20 eligible + 8 flagged (got ${snap.totals.eligible}/${snap.totals.flagged})`);
+
+const browser = await chromium.launch();
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const p = await ctx.newPage();
+  const user = accounts[19]; // on the list; the claim e2e uses accounts[11] (0xabab…)
+  const c0 = snap.totals.claimed;
+  const fresh = accounts.slice(0, 19).filter((a) => snap.wallets.find((w) => w.address === a.address.toLowerCase())?.status === "waiting" && a !== accounts[11]).slice(0, 5);
+  ok(fresh.length === 5, "five unclaimed wallets to relay for");
+  await p.addInitScript(({ address }) => {
+    window.ethereum = {
+      on() {}, removeListener() {},
+      async request({ method }) {
+        if (method === "eth_requestAccounts" || method === "eth_accounts") return [address];
+        if (method === "eth_chainId") return "0xabe5";
+        throw new Error("unsupported " + method);
+      },
+    };
+  }, { address: user.address });
+  await p.goto(`${BASE}/city`);
+  await p.locator(".city-art svg").waitFor();
+  await p.getByText(`${c0} / 20`).waitFor();
+  ok(true, `stats show ${c0} / 20 claimed before the new claims`);
+  ok(await p.locator('[data-pin="sybil"]').count() > 0, "flagged wallets put a ✕ pin on their tower");
+  await p.screenshot({ path: `${SHOTS}/city-0-before.png` });
+
+  // 2. Five wallets claim through the Courier (gasless).
+  for (const a of fresh) {
+    const q = await (await fetch(`${COURIER}/quote/${a.address}`)).json();
+    const m = q.typedData.message;
+    const signature = await a.signTypedData({ ...q.typedData, message: { ...m, round: BigInt(m.round), amount: BigInt(m.amount), deadline: BigInt(m.deadline) } });
+    const r = await fetch(`${COURIER}/relay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: a.address, deadline: q.deadline, signature }) });
+    ok(r.ok, `Courier relayed claim for ${a.address.slice(0, 8)}`);
+  }
+  await p.getByText(`${c0 + 5} / 20`).waitFor({ timeout: 15_000 });
+  ok(true, `city updates to ${c0 + 5} / 20 within one polling cycle`);
+  ok(await p.locator('.win[data-state="claimed"]').count() >= c0 + 5, "claimed windows are lit");
+  ok(await p.locator('[data-testid="feed"]').getByText(/Delivered 0.1 tUSD8/).count() >= 5, "feed shows the five Courier deliveries");
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: `${SHOTS}/city-1-claims.png` });
+
+  // 3. Click a flagged tower: Scout's reason shows.
+  snap = await city();
+  const towerIdx = await p.evaluate(() => {
+    const pin = document.querySelector('[data-pin="sybil"]');
+    const [x, y] = pin.getAttribute("transform").match(/-?[\d.]+/g).map(Number);
+    let best = null, bd = 1e9;
+    document.querySelectorAll("[data-tower]").forEach((g) => { const b = g.getBBox(); const d = Math.hypot(b.x + b.width / 2 - x, b.y - (y + 12)); if (d < bd) { bd = d; best = g.dataset.tower; } });
+    return best;
+  });
+  await p.locator(`[data-tower="${towerIdx}"]`).dispatchEvent("click");
+  await p.locator('[data-testid="tower-panel"]').waitFor();
+  ok(await p.locator('[data-testid="tower-panel"] [data-testid="scout-reason"]').first().textContent().then((t) => /same address/.test(t)), "clicking a flagged tower shows Scout's reason");
+  await p.screenshot({ path: `${SHOTS}/city-2-scout-reason.png` });
+
+  // 4. Your house for the connected wallet.
+  const house = p.locator('[data-testid="your-house"]');
+  ok(await house.getByText("Can claim").isVisible(), "Your house shows the connected wallet can claim");
+  ok(await house.getByRole("link", { name: "Claim gasless" }).isVisible(), "Claim gasless links to the claim page");
+  ok(await p.locator('[data-pin="you"]').count() === 1, "your window is marked ⌂ in the city");
+
+  // 5. Sample town (rehearsal mode) is clearly labelled.
+  await p.goto(`${BASE}/city?sample=1`);
+  ok(await p.locator('[data-testid="sample-banner"]').isVisible(), "sample town shows the Sample data banner");
+  await p.locator(".city-art svg").waitFor();
+  const statusCard = p.getByTestId("example-payout");
+  const map = p.getByTestId("city");
+  const demoTower = p.getByTestId("tower-panel");
+  await p.getByRole("button", { name: "Fund the vault" }).press("Enter");
+  await statusCard.getByRole("heading", { name: "Vault funded" }).waitFor();
+  await p.getByText("Factory · Funded", { exact: true }).waitFor();
+  await p.getByRole("button", { name: "Approve the round" }).click();
+  await statusCard.getByRole("heading", { name: "Round approved" }).waitFor();
+  await p.getByText("Mayor Hall · Approved", { exact: true }).waitFor();
+  await p.getByRole("button", { name: "Send the demo payout" }).click();
+  const result = statusCard.getByRole("heading", { name: "Sample payout delivered" });
+  await result.waitFor();
+  ok(await result.evaluate((node) => document.activeElement === node), "the sample result receives focus");
+  ok(await demoTower.count() === 0, "the demo does not open unrelated wallet addresses");
+  await p.getByTestId("house-marker").waitFor();
+  ok(await p.locator('[data-pod]').count() === 0, "simulation does not trigger live Courier data");
+  ok(await p.getByRole("link", { name: "Claim", exact: true }).count() === 0, "sample demo offers no live claim link");
+  ok(await p.getByRole("button", { name: "Connect wallet" }).count() === 0, "sample demo offers no live wallet control");
+  await p.getByRole("button", { name: "Find recipient on the map" }).click();
+  ok(await p.getByRole("region", { name: "City map" }).evaluate((node) => document.activeElement === node), "map exploration is optional");
+  await p.getByRole("link", { name: "City", exact: true }).click();
+  ok(new URL(p.url()).searchParams.get("sample") === "1", "City navigation preserves sample mode");
+  const desktopMap = await map.boundingBox();
+  const desktopStatus = await statusCard.boundingBox();
+  ok(desktopMap.x + desktopMap.width < desktopStatus.x && desktopMap.y === desktopStatus.y, "desktop puts claimer status beside the map");
+  await p.screenshot({ path: `${SHOTS}/city-3-sample.png` });
+  await p.setViewportSize({ width: 390, height: 844 });
+  const mobileMap = await map.boundingBox();
+  const mobileStatus = await statusCard.boundingBox();
+  ok(mobileStatus.y + mobileStatus.height < mobileMap.y, "mobile puts claimer status before the map");
+  ok(await p.evaluate(() => document.documentElement.scrollWidth === window.innerWidth), "City fits mobile without horizontal scrolling");
+  const picker = p.getByRole("combobox", { name: "Browse towers" });
+  const towerValue = await p.locator("[data-tower]").first().getAttribute("data-tower");
+  await picker.focus();
+  await picker.selectOption(towerValue);
+  await demoTower.waitFor();
+  ok(await picker.evaluate((node) => document.activeElement === node), "mobile tower picker keeps focus when the selection changes");
+  await p.locator(`[data-tower="${towerValue}"][aria-pressed="true"]`).waitFor();
+  ok(true, "selecting a tower also highlights it on the map");
+  await demoTower.getByRole("button", { name: "Close tower details" }).press("Escape");
+  ok(await picker.evaluate((node) => document.activeElement === node && node.value === ""), "Escape closes the panel and resets focus to the picker");
+  await ctx.close();
+} finally {
+  await browser.close();
+}
+console.log("city e2e passed");

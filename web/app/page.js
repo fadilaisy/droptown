@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { CITY_HOME } from "../lib/aevum";
 export default function Home() {
-  redirect("/claim");
+  redirect(CITY_HOME);
 }

@@ -9,7 +9,8 @@ import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { EXPLORER, TUSD8, publicClient, requireChain } from "./config.js";
 import { getLogsChunked } from "./events.js";
-import { lookupAll, clusterByFunder, verdicts, tokenTransfersOut, explain } from "./scout.js";
+import { lookupAll, clusterByFunder, tokenTransfersOut, explain } from "./scout.js";
+import { learnFromAppeals, scoreWallets, partitionByBand, weightsFilePath } from "./risk.js";
 import { claimersOf, consolidationClusters, planNextRound } from "./rounds.js";
 
 const [prevFile, optinsFile, outFile = "out/next/scout-report.json"] = process.argv.slice(2);
@@ -34,22 +35,28 @@ const sinceTs = opened ? Number((await pc.getBlock({ blockNumber: opened.blockNu
 const transfers = (await Promise.all(claimed.map((a) => tokenTransfersOut(a, { explorer: EXPLORER, token, sinceTs }).catch(() => [])))).flat();
 const consolidation = consolidationClusters(transfers, claimed, { ignore });
 
-// 3. New opt-ins get the normal shared-funder check
+// 3. Appeals a Mayor overturned are Scout false positives: those wallets come back.
+const appealsFile = process.env.APPEALS_FILE ?? "out/appeals.json";
+const allAppeals = fs.existsSync(appealsFile) ? JSON.parse(fs.readFileSync(appealsFile, "utf8")).appeals : [];
+const overturned = allAppeals.filter((a) => a.status === "overturned" && a.round === round).map((a) => a.wallet);
+
+// 4. Scout learns from this round's appeals (once per round): lower weights of signals that keep
+// producing overturned flags. Must run BEFORE the new opt-ins are scored.
+const learned = learnFromAppeals({ file: weightsFilePath(), round, appeals: allAppeals, scored: prev.scored ?? [] });
+
+// 5. New opt-ins are scored with the learned weights: clean / review (Mayors decide) / flagged.
 const fresh = optins.filter((o) => !claimed.includes(o.address.toLowerCase()));
 const records = await lookupAll(fresh.map((o) => o.address), { explorer: EXPLORER });
-const v = verdicts(fresh.map((o) => ({ address: o.address, amount })), clusterByFunder(records, { ignore }));
+const freshClusters = clusterByFunder(records, { ignore });
+const scored = scoreWallets(records, { funderClusters: freshClusters, snapshotAt: Math.floor(Date.now() / 1000), weights: learned.weights });
+const v = partitionByBand(fresh.map((o) => ({ address: o.address, amount })), scored);
 
-// Appeals a Mayor overturned are Scout false positives: those wallets come back.
-const appealsFile = process.env.APPEALS_FILE ?? "out/appeals.json";
-const overturned = fs.existsSync(appealsFile)
-  ? JSON.parse(fs.readFileSync(appealsFile, "utf8")).appeals.filter((a) => a.status === "overturned" && a.round === round).map((a) => a.wallet)
-  : [];
 const plan = planNextRound({ prev, claimed, consolidation, newSybil: v.sybil, newClean: v.clean.map((c) => c.address), amount, overturned });
 
 let summary = null;
 if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) {
   summary = await explain(
-    { clusters: consolidation, cleanCount: plan.after.clean, sybilCount: plan.after.flagged },
+    { clusters: consolidation, cleanCount: plan.after.clean, sybilCount: plan.after.flagged, review: v.review },
     { client: new Anthropic() },
   ).catch(() => null);
 }
@@ -57,9 +64,12 @@ if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) {
 const report = {
   round: round + 1,
   generatedAt: new Date().toISOString(),
+  weights: learned.weights, // the weights the new opt-ins were scored with
+  scored, // new opt-ins only
+  review: v.review, // new opt-ins in the 30-59 band: off the list until a Mayor decides (review-cli.js)
   clean: plan.list, // merkle-cli reads this
   sybil: plan.sybil,
-  beforeAfter: { before: plan.before, after: plan.after, newlyFlagged: plan.newlyFlagged, didNotClaim: plan.didNotClaim, reinstatedByAppeal: overturned },
+  beforeAfter: { before: plan.before, after: plan.after, newlyFlagged: plan.newlyFlagged, didNotClaim: plan.didNotClaim, reinstatedByAppeal: overturned, weightChanges: learned.changes },
   consolidation,
   summary,
 };

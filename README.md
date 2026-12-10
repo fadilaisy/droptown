@@ -78,11 +78,15 @@ MAYOR_KEY=.. VAULT=.. node src/mayor.js propose-round out/round2/claims.json 72 
 | `agents/src/courier*.js` | Courier HTTP relayer (`/quote`, `/relay`, `/health`) |
 | `agents/src/mayor.js` | Mayor CLI: propose, approve, revoke, pause |
 | `agents/src/events*.js` | City event feed: HTTP polling, `eth_getLogs` in ≤1,000-block chunks |
-| `agents/src/verify-bytecode.js` | Proves the deployed vault is this repo's code |
+| `agents/src/verify-bytecode.js` | Proves the deployed vault is this repo's code (see below) |
+| `docs/DEPLOY.md` | Laptop runbook: Foundry, env vars, deploy, fork tests, verifier |
 | `agents/test/e2e.anvil.test.js` | Full loop on a local Aevum-shaped chain (Shanghai, chain id 44005) |
 | `agents/scripts/local-demo.js` | Sets up a full round on local anvil for UI work and demo rehearsal |
-| `web/` | Next.js app. `/claim` = gasless claim page (Figma screen 02) |
+| `agents/src/city.js` | City snapshot for `GET /city` on the Courier: vault events + claim list + Scout report |
+| `web/` | Next.js app, Night theme from the Figma Foundation. `/city` = live city screen (Figma page "6 · City screen"), `/claim` = gasless claim page (Figma screen 02) |
+| `web/public/city-art.svg` | Neon Metropolis city art, exported from the Figma file (node 29:72157) |
 | `web/e2e/claim.e2e.mjs` | Browser test of the claim page: eligible, not eligible, wrong network, reject, already claimed |
+| `web/e2e/city.e2e.mjs` | Browser test of the city: live claims light windows, feed, Scout's reason on a flagged tower, your house |
 
 ## Run it
 
@@ -91,10 +95,12 @@ MAYOR_KEY=.. VAULT=.. node src/mayor.js propose-round out/round2/claims.json 72 
 cd contracts && forge test                      # unit + fuzz + invariant
 AEVUM_RPC_URL=https://rpc-test.qday.info forge test --match-contract Fork -vv   # real tUSD8
 
-# web (claim page) against a local chain
+# web (city + claim page) against a local chain
 anvil --chain-id 44005 --hardfork shanghai &
 cd agents && node scripts/local-demo.js 0xYourWallet && set -a && . out/local.env && set +a && node src/courier.js &
 cd web && NEXT_PUBLIC_COURIER_URL=http://localhost:8787 NEXT_PUBLIC_RPC_URL=http://127.0.0.1:8545 npm run dev
+# open http://localhost:3000/city   (or /city?sample=1 for a labelled sample town without a chain)
+# on testnet, start the Courier with VAULT_FROM_BLOCK=<deploy block> so /city does not scan the whole chain
 
 # agents
 cd agents && npm ci && npm test                 # unit + anvil end-to-end (needs anvil)
@@ -105,39 +111,77 @@ MAYOR_KEY=.. VAULT=.. node src/mayor.js approve 0        # second Mayor
 COURIER_KEY=.. VAULT=.. node src/courier.js
 ```
 
-Deploy:
-
-```bash
-cd contracts
-MAYOR_0=.. MAYOR_1=.. MAYOR_2=.. TREASURY=.. \
-forge script script/Deploy.s.sol --rpc-url https://rpc-test.qday.info --broadcast --legacy --private-key $DEPLOYER_KEY
-VAULT=0x.. node ../agents/src/verify-bytecode.js
-```
+Deploy to Aevum testnet: follow the step-by-step runbook in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Deployed (Aevum testnet 44005)
 
-| What | Address / tx |
-|---|---|
-| AirdropVault | _TBD after deploy_ |
-| Round 1 proposed / approved | _TBD_ |
-| First gasless claim | _TBD_ |
-| Courier revoked (demo) | _TBD_ |
+Fill these in from the output of `agents/scripts/testnet-path.js` (it prints the same rows) or from the explorer. Steps are in the order they run. See [docs/DEPLOY.md](docs/DEPLOY.md) for how to run them.
+
+**Deploy flow** (organizer side)
+
+| # | Step | Who signs | Contract call | Tx / address |
+|---|---|---|---|---|
+| 1 | Deploy `AirdropVault` | Deployer | constructor(tUSD8, treasury, 3 Mayors) | `0x…` address · [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+| 2 | Bytecode match | nobody (read only) | `verify-bytecode.js` | `MATCH` / `MISMATCH` |
+| 3 | Fund vault with one EIP-3009 signature | Funder signs, Deployer sends | `fundWithAuthorization` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+| 4 | Mayor A proposes round (Merkle root) | Mayor A | `proposeRound(root, total, deadline)` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+| 5 | Mayor B approves round, round goes live | Mayor B | `approve(id)` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+| 6 | Mayor A proposes Courier (cap, per-claim cap, expiry) | Mayor A | `proposeCourier(...)` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+| 7 | Mayor B approves Courier | Mayor B | `approve(id)` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+
+**Claim flow** (claimer side)
+
+| # | Step | Who signs | Contract call | Tx |
+|---|---|---|---|---|
+| 1 | Claimer signs EIP-712 `Claim` | Claimer (0 tQDAY) | none, off-chain | no tx (free) |
+| 2 | Courier relays the claim, claimer gets tUSD8 | Courier | `claimFor(account, amount, proof, deadline, sig)` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+| 3 | Claimer's tQDAY spent on gas | — | — | `0` wei |
+| 4 | Mayor revokes Courier (demo of the kill switch) | any one Mayor | `revokeCourier(courier)` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+| 5 | Sweep leftovers to treasury after deadline (optional) | anyone | `sweep()` | [tx](https://explorer-test.qday.info/tx/TX_HASH) |
+
+## Bytecode-match verifier
+
+Explorer source verification on Aevum doesn't work reliably, so `agents/src/verify-bytecode.js` proves the deployed vault runs this repo's code another way:
+
+1. It refuses to run unless the RPC reports chain id 44005.
+2. It reads the vault's runtime bytecode with `eth_getCode`.
+3. It loads the Foundry build artifact (`contracts/out/AirdropVault.sol/AirdropVault.json`).
+4. On both copies it zeroes the **immutable** slots (token, treasury and Mayor addresses differ per deploy) and strips the trailing **CBOR metadata** (compiler hash), then compares byte for byte.
+5. It prints `MATCH: <vault> runs this repo's AirdropVault` and exits 0, or prints `MISMATCH` and exits 1.
+
+```bash
+cd contracts && forge build                    # same compiler settings as the deploy
+cd ../agents && VAULT=0x.. AEVUM_RPC_URL=https://rpc-test.qday.info node src/verify-bytecode.js
+```
+
+Anyone can re-run it: it needs no key. `testnet-path.js` runs the same check right after its deploy. A separate CI check, `contracts/script/check_shanghai.py`, fails the build if the bytecode contains Cancun opcodes (`TLOAD`, `TSTORE`, `MCOPY`, `BLOBHASH`, `BLOBBASEFEE`).
 
 ## Safety and threat model
 
+**Sybil farms** (Scout, off-chain, before the list is built)
+
 | Threat | What stops it |
 |---|---|
-| One Mayor key stolen | Can't open a round or grant a Courier alone (2-of-3). Worst case: pause, or revoke the Courier. Both only delay claims and can't move funds. Unpause needs 2-of-3. |
-| Courier key stolen | Can only submit claims users signed, naming this Courier, for amounts on the approved list. Capped by total cap, per-claim cap and expiry. Any one Mayor revokes it instantly. |
-| Replay of a signed claim | Each wallet can claim once per round. The signature names the round, the Courier and a deadline. |
-| Fake claim / wrong amount | Merkle proof checked against the root the Mayors approved. |
-| Round drains more than approved | `claimed ≤ total` is enforced and checked by an invariant test. |
-| Stale proposal approved weeks later | Proposals expire after 3 days. |
-| Sybil farm | Scout flags shared-funder clusters before the list is built. Mayors see the report before approving. |
-| Unclaimed funds stuck | After the deadline, anyone can `sweep()` to the fixed treasury. |
-| Wrong chain | Agents refuse any chain id other than 44005. |
+| Farm of wallets funded from one address | **Shared-funder cluster**: Scout looks up each wallet's first funder on the explorer API and groups 3 or more wallets funded by the same address within 24 hours (+40). |
+| Farm that pools its tUSD8 after claiming | **Shared-sink cluster**: before the next round Scout checks where round-N claimers sent their tUSD8. 3 or more wallets forwarding to the same address within 24 hours are grouped (+40) and dropped next round. |
+| Farm that hides its funder | Weaker signals add up: wallets active within 10 minutes of each other (+15), same first transactions in the same order (+20), wallet younger than 7 days (+10). A long, varied history (90+ days, 10+ contracts) counts in the wallet's favour (−15). |
+| One score deciding everything | **Risk bands** on a 0–100 score: **0–29 clean** (on the list), **30–59 review** (off the list until one Mayor signs an approve decision), **60+ flagged** (off the list, red house). Every flag carries a plain-English reason. |
+| Scout wrongly flags an honest claimer | **Appeals**: the wallet signs a free EIP-712 `Appeal` within 10 days. A Mayor signs a `Ruling` (overturned or upheld). Overturned wallets come back next round, the false-positive rate is public on the claim page and at `GET /scout/stats`, and signals behind repeated overturns lose weight. |
 
-Tests: 41 Foundry tests (incl. fuzz and 4 invariants over 8,192 random calls each) and 30 agent tests, including the full single-round loop and the 2-round town loop on a local chain.
+**Keys and funds** (on-chain, enforced by `AirdropVault`)
+
+| Threat | What stops it |
+|---|---|
+| One Mayor key stolen | **Mayor 2-of-3**: a Merkle root, a Courier grant and an unpause each need 2 of 3 Mayors on-chain. One key can only pause or revoke the Courier, which delays claims but can't move funds. |
+| A bad Merkle root | Mayors see Scout's report before approving. The vault checks it holds enough tUSD8 for the root's total before the round opens. Proposals expire after 3 days. |
+| Courier key stolen | **Courier caps**: it can only submit claims a user signed naming this Courier, the round and a deadline, for amounts on the approved list. A total cap, a per-claim cap and an expiry are enforced on-chain. |
+| Courier misbehaves | **Revoke**: any one Mayor calls `revokeCourier`, which takes effect in the same block. Users can still call `claim` themselves. |
+| Replay of a signed claim | One claim per wallet per round. The signature names the round, the Courier and a deadline. |
+| Round drains more than approved | `claimed ≤ total` is enforced and checked by an invariant test. |
+| Unclaimed funds stuck | After the deadline, anyone can `sweep()` to the fixed treasury. |
+| Wrong chain | Agents and the deploy script refuse any chain id other than 44005. |
+
+Tests: 41 Foundry tests (incl. fuzz and 4 invariants) plus 2 fork tests on real tUSD8 that run when `AEVUM_RPC_URL` is set, and 84 agent tests, including the full single-round loop and the 2-round town loop on a local chain.
 
 **Disclosure:** the 8-wallet sybil farm in the demo is seeded by us to show Scout working. The builder payout is real.
 

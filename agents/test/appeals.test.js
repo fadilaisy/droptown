@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
-import { createAppealStore, submitAppeal, resolveAppeal, scoutStats, appealTypedData, rulingTypedData } from "../src/appeals.js";
+import { createAppealStore, submitAppeal, resolveAppeal, scoutStats, appealTypedData, rulingTypedData, APPEAL_WINDOW_SECONDS } from "../src/appeals.js";
 
 const flaggedWallet = privateKeyToAccount("0x" + "f1".repeat(32));
 const stranger = privateKeyToAccount("0x" + "e1".repeat(32));
@@ -11,9 +11,12 @@ const NOW = 1_800_000_000;
 const deadline = NOW + 600;
 const reason = "I funded this wallet from my own exchange account, here is my builder profile";
 
-async function appeal(store, acct = flaggedWallet, r = reason) {
+const DAY = 24 * 3600;
+const FLAGGED_AT = NOW - 1000;
+
+async function appeal(store, acct = flaggedWallet, r = reason, opts = {}) {
   const signature = await acct.signTypedData(appealTypedData({ wallet: acct.address, round: 1, reason: r, deadline }));
-  return submitAppeal(store, { wallet: acct.address, round: 1, reason: r, deadline, signature }, { flagged, now: () => NOW });
+  return submitAppeal(store, { wallet: acct.address, round: 1, reason: r, deadline, signature }, { flagged, flaggedAt: FLAGGED_AT, now: () => NOW, ...opts });
 }
 const rule = async (store, decision, by = mayor) => {
   const signature = await by.signTypedData(rulingTypedData({ wallet: flaggedWallet.address, round: 1, decision, note: "checked" }));
@@ -32,7 +35,7 @@ describe("Scout appeals", () => {
     await expect(appeal(store, stranger)).rejects.toMatchObject({ status: 400 });
     await expect(appeal(store, flaggedWallet, "too short")).rejects.toMatchObject({ status: 400 });
     const sig = await stranger.signTypedData(appealTypedData({ wallet: flaggedWallet.address, round: 1, reason, deadline }));
-    await expect(submitAppeal(store, { wallet: flaggedWallet.address, round: 1, reason, deadline, signature: sig }, { flagged, now: () => NOW })).rejects.toMatchObject({ status: 401 });
+    await expect(submitAppeal(store, { wallet: flaggedWallet.address, round: 1, reason, deadline, signature: sig }, { flagged, flaggedAt: FLAGGED_AT, now: () => NOW })).rejects.toMatchObject({ status: 401 });
     await appeal(store);
     await expect(appeal(store)).rejects.toMatchObject({ status: 409 });
   });
@@ -44,6 +47,26 @@ describe("Scout appeals", () => {
     const a = await rule(store, "overturned");
     expect(a).toMatchObject({ status: "overturned", ruledBy: mayor.address.toLowerCase() });
     await expect(rule(store, "upheld")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("enforces the 10-day appeal window", async () => {
+    const flaggedAt = 1_700_000_000;
+    // `opts` is an object so an explicit `{ flaggedAt: undefined }` is not replaced by a default.
+    const at = async (offset, opts = { flaggedAt }) => {
+      const now = flaggedAt + offset;
+      const dl = now + 600;
+      const signature = await flaggedWallet.signTypedData(appealTypedData({ wallet: flaggedWallet.address, round: 1, reason, deadline: dl }));
+      return submitAppeal(createAppealStore(), { wallet: flaggedWallet.address, round: 1, reason, deadline: dl, signature }, { flagged, ...opts, now: () => now });
+    };
+    expect(APPEAL_WINDOW_SECONDS).toBe(10 * DAY);
+    const day9 = await at(9 * DAY);
+    expect(day9.status).toBe("open");
+    expect(day9.windowClosesAt).toBe(new Date((flaggedAt + 10 * DAY) * 1000).toISOString());
+    await expect(at(10 * DAY)).resolves.toMatchObject({ status: "open" });
+    await expect(at(10 * DAY + 1)).rejects.toMatchObject({ status: 410, message: "appeal window closed (10 days after the flag was published)" });
+    await expect(at(0, {})).rejects.toMatchObject({ status: 500, message: "flag publish time unknown" });
+    await expect(at(0, { flaggedAt: undefined })).rejects.toMatchObject({ status: 500, message: "flag publish time unknown" });
+    await expect(at(0, { flaggedAt: null })).rejects.toMatchObject({ status: 500, message: "flag publish time unknown" });
   });
 
   it("counts false positives", async () => {

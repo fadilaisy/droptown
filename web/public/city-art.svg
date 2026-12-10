@@ -1,0 +1,252 @@
+<svg viewBox="0 0 976 560" preserveAspectRatio="xMidYMid meet" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g>
+<g clip-path="url(#clip0_29_72157)">
+<g id="background">
+<path id="Vector" d="M976 0H0V560H976V0Z" fill="#17152C"/>
+</g>
+<g id="city-platform">
+<path d="M475 155.6L936 329.4L938 350.4L536 512.4L486 513.1L39 344.6L39 314.1L39 331.1L39 361.6L486 530.1L536 529.4L938 367.4L936 346.4L475 172.6Z" fill="#101321" stroke="#34304E" stroke-width="1.5" stroke-linejoin="round"/>
+<path id="platform-surface" d="M39 344.6L39 314.1L431 156.2L475 155.6L936 329.4L938 350.4L536 512.4L486 513.1Z" fill="#20243A" stroke="#45405E" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M475 163.6L936 337.4L938 358.4L536 520.4L486 521.1L39 352.6L39 322.1" stroke="#383851" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+<!-- Ground streets follow the gaps between building plots. The separate viaduct stays elevated. -->
+<g id="roads" stroke-linecap="round" stroke-linejoin="round">
+<path d="M222 318.4L440 230.5L829 377.2L707 426.4L577 377.4L537 393.5L278 295.8M72 342.2L285 422.5L606 293.1M577 377.4L699 328.2M653 406L463 482.6L512 501.1M616 296.9L719 255.4L888 319.1L863 329.2" stroke="#414F65" stroke-width="11.6"/>
+<path id="ground-street-centerlines" d="M222 318.4L440 230.5L829 377.2L707 426.4L577 377.4L537 393.5L278 295.8M72 342.2L285 422.5L606 293.1M577 377.4L699 328.2M653 406L463 482.6L512 501.1M616 296.9L719 255.4L888 319.1L863 329.2" stroke="#111827" stroke-width="9.2"/>
+<path d="M455 236.2L590 287.1M629 301.8L686 323.3M715 334.2L815 371.9M461 351.6L589 300" stroke="#7A899C" stroke-width=".7" stroke-dasharray="4 7" opacity=".58"/>
+</g>
+<g id="building-plots" fill="#2A3449" stroke="#4A5970" stroke-width=".7">
+<path data-plot="1" d="M279.2 231L309.7 217.2L344.8 232L314.3 245.8Z"/>
+<path data-plot="2" d="M375.2 208.9L405.2 195.4L449.8 213.1L419.8 226.6Z"/>
+<path data-plot="3" d="M481.2 226.9L515.3 212.3L562.8 230.1L528.7 245.7Z"/>
+<path data-plot="4" d="M599.2 259.9L625.5 248.3L659.8 262.1L633.5 273.7Z"/>
+<path data-plot="5" d="M695.2 285L730.4 269.3L776.8 287L741.6 302.7Z"/>
+<path data-plot="6" d="M202.2 283.9L233.2 270.4L278.8 288.1L247.8 301.6Z"/>
+<path data-plot="7" d="M305.2 294L340.5 278.3L384.8 296L349.5 311.7Z"/>
+<path data-plot="8" d="M425.2 311L478.8 289.2L537.8 312L483.1 334.8Z"/>
+<path data-plot="9" d="M566.2 332L599.4 317.3L642.8 334L609.6 348.7Z"/>
+<path data-plot="10" d="M798.2 342L827.6 329.2L862.8 342L833.4 355.8Z"/>
+<path data-plot="11" d="M698.2 365L731.4 350.3L774.8 367L741.6 381.7Z"/>
+<path data-plot="12" d="M89.2 337.1L160.6 308.3L213.8 328.9L142.4 357.7Z"/>
+<path data-plot="13" d="M161.2 363L188.9 351.2L217.8 363L190.1 374.8Z"/>
+<path data-plot="14" d="M281.2 361.9L312.5 348.3L351.8 364.1L320.5 377.7Z"/>
+<path data-plot="15" d="M377.2 394L411.6 379.3L453.8 396L419.4 410.7Z"/>
+<path data-plot="16" d="M511.2 419L543.7 405.2L580.8 419L548.3 433.8Z"/>
+<path data-plot="17" d="M624.2 433L653.4 420.3L691.8 434L662.6 447.7Z"/>
+<path data-plot="18" d="M306.2 431L381.1 400.2L453.8 429L378.9 459.8Z"/>
+</g>
+<g id="tower-01-north-spire">
+<path id="Vector_14" d="M281 124L314 137V244L281 231V124Z" fill="#151E30" stroke="#3D4960"/>
+<path id="Vector_15" d="M314 137L343 125V232L314 244V137Z" fill="#222D43" stroke="#40516B"/>
+<path id="Vector_16" d="M281 124L310 112L343 125L314 137L281 124Z" fill="#3A4058" stroke="#64617D"/>
+<path id="Vector_17" d="M292 114V101L309 94L332 103V116L315 123L292 114Z" fill="#20263B" stroke="#61627E"/>
+<path id="Vector_18" d="M294 103L315 111L330 105" stroke-width="2" stroke="#B96CDE"/>
+<path id="Vector_19" d="M320 148V226M332 143V221" stroke-width="2" stroke="#59CFDF"/>
+<path id="Vector_20" d="M288 143L307 150M288 161L307 168M288 179L307 186M288 197L307 204M288 215L307 222" stroke-width="2" stroke="#526989"/>
+</g>
+<g id="tower-02-violet-crown">
+<path id="Vector_21" d="M377 89L419 105V225L377 209V89Z" fill="#1B2035" stroke="#454460"/>
+<path id="Vector_22" d="M419 105L448 93V213L419 225V105Z" fill="#282B46" stroke="#4A4A67"/>
+<path id="Vector_23" d="M377 89L406 77L448 93L419 105L377 89Z" fill="#44405D" stroke="#726280"/>
+<path id="Vector_24" d="M386 88L406 80L437 92L418 100L386 88Z" fill="#25273F" stroke-width="1.5" stroke="#A966AC"/>
+<path id="Vector_25" d="M384 111L411 121M384 141L411 151M384 171L411 181" stroke-width="2" stroke="#BD7BDC"/>
+<path id="Vector_26" d="M384 125L411 135M384 155L411 165M384 185L411 195M384 199L411 209" stroke-width="1.5" stroke="#5B5E86"/>
+<path id="Vector_27" d="M427 115V206M438 111V201" stroke-width="2" stroke="#68BFD0"/>
+<path id="Vector_28" d="M407 78V58" stroke-width="1.5" stroke="#76708D"/>
+<path id="Vector_29" d="M407 59C408.105 59 409 58.1046 409 57C409 55.8954 408.105 55 407 55C405.895 55 405 55.8954 405 57C405 58.1046 405.895 59 407 59Z" fill="#E58DBD"/>
+</g>
+<g id="tower-03-north-terraces">
+<path id="Vector_30" d="M483 132L528 149V244L483 227V132Z" fill="#192235" stroke="#3C4960"/>
+<path id="Vector_31" d="M528 149L561 135V230L528 244V149Z" fill="#26324A" stroke="#43556F"/>
+<path id="Vector_32" d="M483 132L516 119L561 135L528 149L483 132Z" fill="#3A465E" stroke="#62728A"/>
+<path id="Vector_33" d="M494 125V107L515 98L547 110V128L527 136L494 125Z" fill="#202B40" stroke="#495974"/>
+<path id="Vector_34" d="M494 107L515 98L547 110L527 118L494 107Z" fill="#3E4963" stroke="#65718B"/>
+<path id="Vector_35" d="M497 108L527 120L544 113" stroke-width="2" stroke="#CE6FAB"/>
+<path id="Vector_36" d="M535 157L553 150M535 178L553 171M535 199L553 192M535 220L553 213" stroke-width="2" stroke="#69D8DF"/>
+<path id="Vector_37" d="M492 151V214M505 156V219M518 161V224" stroke-width="2" stroke="#52708A"/>
+</g>
+<g id="tower-04-east-needle">
+<path id="Vector_38" d="M601 104L633 116V272L601 260V104Z" fill="#1B2036" stroke="#45465F"/>
+<path id="Vector_39" d="M633 116L658 106V262L633 272V116Z" fill="#282C47" stroke="#505373"/>
+<path id="Vector_40" d="M601 104L626 94L658 106L633 116L601 104Z" fill="#45415C" stroke="#77708C"/>
+<path id="Vector_41" d="M609 102V89L626 82L648 90V103L632 110L609 102Z" fill="#333249" stroke="#816786"/>
+<path id="Vector_42" d="M611 90L632 98L646 92" stroke-width="2" stroke="#D67FB9"/>
+<path id="Vector_43" d="M608 124V241M620 129V246" stroke-width="2" stroke="#8D7FD2"/>
+<path id="Vector_44" d="M640 132L651 128M640 155L651 151M640 178L651 174M640 201L651 197M640 224L651 220M640 247L651 243" stroke-width="2" stroke="#65C5D9"/>
+</g>
+<g id="tower-05-east-observatory">
+<path id="Vector_45" d="M697 174L741 190V301L697 285V174Z" fill="#182235" stroke="#3C4B61"/>
+<path id="Vector_46" d="M741 190L775 176V287L741 301V190Z" fill="#27324A" stroke="#4B5A73"/>
+<path id="Vector_47" d="M697 174L731 160L775 176L741 190L697 174Z" fill="#3D4961" stroke="#647188"/>
+<path id="Vector_48" d="M708 167V153L733 143L761 153V167L736 177L708 167Z" fill="#28354B" stroke="#5B748A"/>
+<path id="Vector_49" d="M708 153L733 143L761 153L736 163L708 153Z" fill="#48526C" stroke="#6B8B9E"/>
+<path id="Vector_50" d="M711 154L736 164L758 155M749 201L767 194M749 225L767 218M749 249L767 242M749 273L767 266" stroke-width="2" stroke="#64D7DE"/>
+<path id="Vector_51" d="M706 193V273M720 198V278M733 203V283" stroke-width="2" stroke="#637191"/>
+</g>
+<g id="tower-06-west-slab">
+<path id="Vector_52" d="M204 194L247 210V300L204 284V194Z" fill="#1B2438" stroke="#405069"/>
+<path id="Vector_53" d="M247 210L277 198V288L247 300V210Z" fill="#28344C" stroke="#4B5F78"/>
+<path id="Vector_54" d="M204 194L234 182L277 198L247 210L204 194Z" fill="#3D4962" stroke="#68728B"/>
+<path id="Vector_55" d="M217 193L235 186L262 196L245 203L217 193Z" fill="#252C43" stroke="#5E5A79"/>
+<path id="Vector_56" d="M218 193L245 203" stroke-width="2" stroke="#CB74B5"/>
+<path id="Vector_57" d="M255 217V281M267 212V276" stroke-width="2" stroke="#60CAD9"/>
+<path id="Vector_58" d="M211 212L239 222M211 229L239 239M211 246L239 256M211 263L239 273" stroke-width="2" stroke="#58648A"/>
+</g>
+<g id="tower-07-midtown-double">
+<path id="Vector_59" d="M307 169L349 185V310L307 294V169Z" fill="#1A2238" stroke="#444C67"/>
+<path id="Vector_60" d="M349 185L383 171V296L349 310V185Z" fill="#29314C" stroke="#515B7A"/>
+<path id="Vector_61" d="M307 169L341 155L383 171L349 185L307 169Z" fill="#45455F" stroke="#716A87"/>
+<path id="Vector_62" d="M315 167V146L333 139L351 146V167L333 174L315 167Z" fill="#242B43" stroke="#5B607D"/>
+<path id="Vector_63" d="M315 146L333 139L351 146L333 153L315 146Z" fill="#42465E" stroke="#7F6B8B"/>
+<path id="Vector_64" d="M357 197L375 190M357 216L375 209M357 235L375 228M357 254L375 247M357 273L375 266M357 292L375 285" stroke-width="2" stroke="#B987DF"/>
+<path id="Vector_65" d="M316 185V280M329 190V285M341 195V290" stroke-width="2" stroke="#5B91AA"/>
+</g>
+<g id="tower-08-central-civic">
+<path id="Vector_66" d="M427 291L479 271L536 292V310L483 332L427 311V291Z" fill="#2B354B" stroke="#586882"/>
+<path id="Vector_67" d="M427 291L479 271L536 292L483 313L427 291Z" fill="#3A4660" stroke="#61738C"/>
+<path id="Vector_68" d="M444 110L483 125V310L444 295V110Z" fill="#1B263B" stroke-width="1.2" stroke="#4D6380"/>
+<path id="Vector_69" d="M483 125L520 110V295L483 310V125Z" fill="#2B3852" stroke-width="1.2" stroke="#5B718B"/>
+<path id="Vector_70" d="M444 110L480 96L520 110L483 125L444 110Z" fill="#46536E" stroke="#87A0B6"/>
+<path id="Vector_71" d="M452 107V84L480 73L511 84V108L483 119L452 107Z" fill="#25324A" stroke="#5F7694"/>
+<path id="Vector_72" d="M452 84L480 73L511 84L483 96L452 84Z" fill="#4B506B" stroke="#8D789D"/>
+<path id="Vector_73" d="M454 84L483 95L509 85" stroke-width="2.5" stroke="#E080C1"/>
+<path id="Vector_74" d="M480 74V44" stroke-width="2" stroke="#718AA6"/>
+<path id="Vector_75" d="M480 45.2001C481.215 45.2001 482.2 44.2151 482.2 43C482.2 41.785 481.215 40.8 480 40.8C478.785 40.8 477.8 41.785 477.8 43C477.8 44.2151 478.785 45.2001 480 45.2001Z" fill="#82E1E5"/>
+<path id="Vector_76" d="M490 135V287M509 127V279" stroke-width="3" stroke="#73DCE6"/>
+<path id="Vector_77" d="M500 132V283" stroke-width="2" stroke="#496783"/>
+<path id="Vector_78" d="M452 129L475 138M452 152L475 161M452 175L475 184M452 198L475 207M452 221L475 230M452 244L475 253M452 267L475 276" stroke-width="2" stroke="#6489A5"/>
+<path id="Vector_79" d="M470 288L481 292V310L470 306V288Z" fill="#102333" stroke="#6AC8D6"/>
+<path id="Vector_80" d="M434 303L483 322L529 303" stroke-width="2" stroke="#6DD5DD"/>
+</g>
+<g id="tower-09-mid-east">
+<path id="Vector_81" d="M568 218L609 233V347L568 332V218Z" fill="#1B253A" stroke="#424D68"/>
+<path id="Vector_82" d="M609 233L641 220V334L609 347V233Z" fill="#2C334F" stroke="#515B7B"/>
+<path id="Vector_83" d="M568 218L600 205L641 220L609 233L568 218Z" fill="#444861" stroke="#71728D"/>
+<path id="Vector_84" d="M579 216L601 207L629 218L607 227L579 216Z" fill="#272F47" stroke="#78658B"/>
+<path id="Vector_85" d="M581 216L607 226L627 218" stroke-width="2" stroke="#C878BC"/>
+<path id="Vector_86" d="M617 245L633 239M617 266L633 260M617 287L633 281M617 308L633 302M617 329L633 323" stroke-width="2" stroke="#9C8CDB"/>
+<path id="Vector_87" d="M576 235V316M588 240V321M600 245V326" stroke-width="2" stroke="#577992"/>
+</g>
+<g id="tower-10-eastern-gateway">
+<path id="Vector_88" d="M800 255L833 267V354L800 342V255Z" fill="#1A2438" stroke="#43516B"/>
+<path id="Vector_89" d="M833 267L861 255V342L833 354V267Z" fill="#29364D" stroke="#50617B"/>
+<path id="Vector_90" d="M800 255L828 244L861 255L833 267L800 255Z" fill="#43516A" stroke="#6F8197"/>
+<path id="Vector_91" d="M840 275L853 270M840 294L853 289M840 313L853 308M840 332L853 327" stroke-width="2" stroke="#66CFDC"/>
+<path id="Vector_92" d="M808 270V328M821 275V333" stroke-width="2" stroke="#636B95"/>
+<path id="Vector_93" d="M813 254L827 248L847 255L833 261L813 254Z" fill="#B16DA9"/>
+</g>
+<g id="tower-11-southeast-finance">
+<path id="Vector_94" d="M700 267L741 282V380L700 365V267Z" fill="#1D263D" stroke="#47516D"/>
+<path id="Vector_95" d="M741 282L773 269V367L741 380V282Z" fill="#2E3551" stroke="#5C6280"/>
+<path id="Vector_96" d="M700 267L732 254L773 269L741 282L700 267Z" fill="#484861" stroke="#7B708C"/>
+<path id="Vector_97" d="M710 264V252L731 244L759 254V267L738 275L710 264Z" fill="#2B2F45" stroke="#6B617D"/>
+<path id="Vector_98" d="M713 253L738 263L756 255" stroke-width="2" stroke="#D07EBC"/>
+<path id="Vector_99" d="M708 285L733 294M708 305L733 314M708 325L733 334M708 345L733 354" stroke-width="2" stroke="#7F8EC9"/>
+<path id="Vector_100" d="M749 291V363M763 285V357" stroke-width="2" stroke="#64C9D8"/>
+</g>
+<g id="industrial-energy-plant">
+<path id="Vector_101" d="M91 290L160 263L212 282V328L143 356L91 337V290Z" fill="#192334" stroke="#455469"/>
+<path id="Vector_102" d="M143 309L212 282V328L143 356V309Z" fill="#263349" stroke="#485F75"/>
+<path id="Vector_103" d="M91 290L160 263L212 282L143 309L91 290Z" fill="#3D485D" stroke="#647486"/>
+<path id="Vector_104" d="M104 285V254L123 246L143 253V284L123 292L104 285Z" fill="#252E43" stroke="#576078"/>
+<path id="Vector_105" d="M104 254L123 246L143 253L123 261L104 254Z" fill="#3E4C64" stroke="#7A8598"/>
+<path id="Vector_106" d="M108 264L123 270L139 264M108 275L123 281L139 275" stroke-width="3" stroke="#67D1D8"/>
+<path id="Vector_107" d="M151 277V240C161 232.667 171 232.667 181 240V277C171 284.333 161 284.333 151 277Z" fill="#26344B" stroke="#62738B"/>
+<path id="Vector_108" d="M166 246C174.284 246 181 243.314 181 240C181 236.686 174.284 234 166 234C157.716 234 151 236.686 151 240C151 243.314 157.716 246 166 246Z" fill="#3F596F" stroke-width="1.5" stroke="#77C8D4"/>
+<path id="Vector_109" d="M152 253C161.333 259 170.667 259 180 253M152 266C161.333 272 170.667 272 180 266" stroke-width="2.5" stroke="#6DDDE0"/>
+<path id="Vector_110" d="M121 251V229L139 222V203" stroke-width="5" stroke-linejoin="round" stroke="#59657E"/>
+<path id="Vector_111" d="M121 247V229L139 222V205" stroke="#7794A6"/>
+<path id="Vector_112" d="M99 309L134 322M99 319L134 332" stroke-width="1.5" stroke="#91A9B8"/>
+<path id="Vector_113" d="M153 320L166 315M174 312L187 307M194 304L205 300" stroke-width="2" stroke="#61BDCC"/>
+<path id="Vector_114" d="M167 333L190 324V336L167 345V333Z" fill="#131E2C" stroke="#53647B"/>
+</g>
+<g id="tower-12-west-corner">
+<path id="Vector_115" d="M163 310L190 320V373L163 363V310Z" fill="#1D273B" stroke="#48556B"/>
+<path id="Vector_116" d="M190 320L216 310V363L190 373V320Z" fill="#2B384F" stroke="#54677F"/>
+<path id="Vector_117" d="M163 310L189 300L216 310L190 320L163 310Z" fill="#455269" stroke="#768198"/>
+<path id="Vector_118" d="M169 309L190 317L210 309" stroke-width="2" stroke="#C17BBC"/>
+<path id="Vector_119" d="M197 328L209 323M197 343L209 338M197 358L209 353" stroke-width="2" stroke="#65BCCD"/>
+<path id="Vector_120" d="M170 325L182 329M170 340L182 344M170 355L182 359" stroke-width="2" stroke="#687A9B"/>
+</g>
+<g id="tower-13-southwest-residence">
+<path id="Vector_121" d="M283 287L320 301V376L283 362V287Z" fill="#1C263C" stroke="#43536D"/>
+<path id="Vector_122" d="M320 301L350 289V364L320 376V301Z" fill="#2B3551" stroke="#54617D"/>
+<path id="Vector_123" d="M283 287L313 275L350 289L320 301L283 287Z" fill="#424B66" stroke="#757B97"/>
+<path id="Vector_124" d="M293 282V269L312 261L338 271V284L319 292L293 282Z" fill="#26324A" stroke="#677590"/>
+<path id="Vector_125" d="M291 305L312 313M291 323L312 331M291 341L312 349" stroke-width="2" stroke="#A884D2"/>
+<path id="Vector_126" d="M328 310L342 304M328 329L342 323M328 348L342 342" stroke-width="2" stroke="#69CEDB"/>
+</g>
+<g id="tower-14-south-arcade">
+<path id="Vector_127" d="M379 324L419 339V409L379 394V324Z" fill="#20283E" stroke="#48526E"/>
+<path id="Vector_128" d="M419 339L452 326V396L419 409V339Z" fill="#2C3650" stroke="#52627D"/>
+<path id="Vector_129" d="M379 324L412 311L452 326L419 339L379 324Z" fill="#444C65" stroke="#747B92"/>
+<path id="Vector_130" d="M387 323L419 335L444 325" stroke-width="2" stroke="#D57BB8"/>
+<path id="Vector_131" d="M387 340L411 349M387 357L411 366M387 374L411 383" stroke-width="2" stroke="#65829F"/>
+<path id="Vector_132" d="M427 347L444 340M427 365L444 358M427 383L444 376" stroke-width="2" stroke="#6ACBD8"/>
+<path id="Vector_133" d="M426 396L435 392V402L426 406V396Z" fill="#172438" stroke="#53728A"/>
+</g>
+<g id="tower-15-south-lantern">
+<path id="Vector_134" d="M513 341L548 354V432L513 419V341Z" fill="#20293E" stroke="#48556F"/>
+<path id="Vector_135" d="M548 354L579 341V419L548 432V354Z" fill="#2C3A53" stroke="#586B85"/>
+<path id="Vector_136" d="M513 341L544 329L579 341L548 354L513 341Z" fill="#43516A" stroke="#78879C"/>
+<path id="Vector_137" d="M525 337V323L544 316L566 324V338L547 346L525 337Z" fill="#2B344B" stroke="#6B7792"/>
+<path id="Vector_138" d="M528 324L547 332L563 325M556 363L570 357M556 381L570 375M556 399L570 393M556 417L570 411" stroke-width="2" stroke="#80D9DF"/>
+<path id="Vector_139" d="M521 358V406M535 363V411" stroke-width="2" stroke="#8D80BD"/>
+</g>
+<g id="tower-16-south-east-terrace">
+<path id="Vector_140" d="M626 365L662 378V446L626 433V365Z" fill="#20283E" stroke="#4A536D"/>
+<path id="Vector_141" d="M662 378L690 366V434L662 446V378Z" fill="#2D3550" stroke="#5B6380"/>
+<path id="Vector_142" d="M626 365L654 354L690 366L662 378L626 365Z" fill="#454A63" stroke="#7C7691"/>
+<path id="Vector_143" d="M638 364L654 358L678 366L662 373L638 364Z" fill="#302F46" stroke="#826685"/>
+<path id="Vector_144" d="M639 364L662 372" stroke-width="2" stroke="#CE83BC"/>
+<path id="Vector_145" d="M634 380L654 387M634 398L654 405M634 416L654 423" stroke-width="2" stroke="#7E87BE"/>
+<path id="Vector_146" d="M670 387L682 382M670 405L682 400M670 423L682 418" stroke-width="2" stroke="#69CBD6"/>
+</g>
+<g id="elevated-transit-supports">
+<path id="Vector_147" d="M233 309L240 312V341L233 338V309ZM363 337L370 340V370L363 367V337ZM555 353L562 355V385L555 383V353ZM734 315L741 312V341L734 344V315ZM863 292L870 295V324L863 321V292Z" fill="#344256" stroke="#57667C"/>
+</g>
+<g id="curved-transit-viaduct">
+<path id="Vector_148" d="M193 287C270 309 337 339 425 345C513 351 566 351 625 334C684 317 726 290 792 285C822 282.333 852.667 287.333 884 300V309C853.333 296.333 822.667 291.333 792 294C726 299 690 325 625 343C560 361 513 360 425 354C337 348 270 318 193 296V287Z" fill="#28364C" stroke="#53687E"/>
+<path id="Vector_149" d="M193 278C270 300 337 330 425 336C513 342 566 342 625 325C684 308 726 281 792 276C822 273.333 852.667 278.333 884 291V300C852.667 287.333 822 282.333 792 285C726 290 690 316 625 334C560 352 513 351 425 345C337 339 270 309 193 287V278Z" fill="#43516A" stroke="#72849B"/>
+<path id="Vector_150" d="M195 281C270 303 337 333 425 339C513 345 566 345 625 328C684 311 726 284 792 279C822 276.333 852 281.333 882 294" stroke="#8195AE"/>
+<path id="Vector_151" d="M194 288C270 310 337 340 425 346C513 352 566 352 625 335C684 318 726 291 792 286C822 283.333 852.333 288.333 883 301" stroke-width="1.5" stroke="#63C6D3"/>
+</g>
+<g id="transit-train">
+<path id="Vector_152" d="M642 316L676 303C678.667 302.333 681.667 303 685 305L696 310L655 326L642 322V316Z" fill="#AAC5D0" stroke="#C5E0E4"/>
+<path id="Vector_153" d="M655 326L696 310V316L655 332V326Z" fill="#49647E" stroke="#7796AA"/>
+<path id="Vector_154" d="M642 316L655 321V332L642 326V316Z" fill="#6B879C"/>
+<path id="Vector_155" d="M660 325L669 321M673 319L682 315M686 313L692 311" stroke-width="2" stroke="#7CE3E8"/>
+</g>
+<g id="luminous-plaza-trees">
+<path id="Vector_156" d="M229 349V332M251 358V341M703 393V376M777 380V363M854 365V348" stroke-width="2" stroke="#72899B"/>
+<path id="Vector_157" d="M220 333C218 327 219.333 322.667 224 320C227.333 316 230.667 316.333 234 321C238.667 323 240 326.333 238 331C234 336.333 228 337 220 333Z" fill="#285166" stroke="#5B9DAB"/>
+<path id="Vector_158" d="M242 342C240 336.667 241.333 332.333 246 329C249.333 325 253 325.333 257 330C261 332.667 261.667 336.333 259 341C253.667 345 248 345.333 242 342Z" fill="#39536C" stroke="#7D9FC4"/>
+<path id="Vector_159" d="M694 377C691.333 371.667 692.667 367 698 363C701.333 359 705 359.333 709 364C713.667 368 714.333 372 711 376C706.333 380 700.667 380.333 694 377Z" fill="#2B5367" stroke="#63AAB6"/>
+<path id="Vector_160" d="M769 364C766.333 358.667 767.667 354.333 773 351C775.667 347 779 347.333 783 352C787.667 355.333 788.333 359 785 363C779.667 367 774.333 367.333 769 364Z" fill="#3D4968" stroke="#9B87BF"/>
+<path id="Vector_161" d="M846 349C843.333 343 844.667 338.333 850 335C852.667 331.667 856 332.333 860 337C864.667 340.333 865.333 344 862 348C857.333 352 852 352.333 846 349Z" fill="#295265" stroke="#63A5B0"/>
+<path id="Vector_162" d="M224 327L229 331L234 326M698 370L703 374L708 369M850 343L854 347L859 341" stroke="#80D4D6"/>
+</g>
+<g id="foreground-parcel-terminal">
+<path id="Vector_163" d="M308 403L381 374L452 401V428L379 458L308 431V403Z" fill="#1D293D" stroke="#53637A"/>
+<path id="Vector_164" d="M379 430L452 401V428L379 458V430Z" fill="#2B3950" stroke="#566C83"/>
+<path id="Vector_165" d="M308 403L381 374L452 401L379 430L308 403Z" fill="#46536B" stroke="#8390A4"/>
+<path id="Vector_166" d="M326 400L380 379L433 399L379 421L326 400Z" fill="#303C53" stroke="#61758C"/>
+<path id="Vector_167" d="M339 405L393 384M354 411L408 390M368 416L422 395" stroke="#71849E"/>
+<path id="Vector_168" d="M387 434L400 429V445L387 450V434ZM408 426L421 421V437L408 442V426ZM429 418L442 413V429L429 434V418Z" fill="#192637" stroke="#6B8296"/>
+<path id="Vector_169" d="M385 431L402 424M406 423L423 416M427 415L444 408" stroke-width="2" stroke="#78D0D7"/>
+<path id="Vector_170" d="M316 417L369 437" stroke-width="2" stroke="#6A7A94"/>
+<path id="Vector_171" d="M411 445L418 442L425 445V451L418 454L411 451V445Z" fill="#BC9968" stroke="#E5C38B"/>
+<path id="Vector_172" d="M411 445L418 448M418 448L425 445M418 448V454" stroke="#846A54"/>
+</g>
+<g id="street-light-details">
+<path id="Vector_181" d="M95 344V333L101 331M281 391V381L287 379M473 457V446L479 444M720 430V419L726 417M882 345V334L888 332" stroke-width="1.5" stroke="#607B90"/>
+<path id="Vector_182" d="M98 332L103 330M284 380L289 378M476 445L481 443M723 418L728 416M885 333L890 331" stroke-width="2" stroke-linecap="round" stroke="#99D9DF"/>
+</g>
+</g>
+</g>
+<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<clipPath id="clip0_29_72157">
+<rect width="976" height="560" fill="white"/>
+</clipPath>
+</defs>
+</svg>

@@ -69,7 +69,33 @@ export async function firstFunder(address, { explorer, fetchImpl = fetch }) {
   };
 }
 
-/** Look up funders with small concurrency so we stay polite to the explorer. */
+/**
+ * Everything the risk score needs from one Blockscout txlist call (sort asc, up to 100 txs).
+ * `callSequence` is the first 5 outbound tx `to` addresses; `distinctContracts` counts distinct
+ * outbound `to` addresses in the fetched page.
+ * @returns {Promise<{address:string, firstTxAt:number|null, funder:string|null, fundedAt:number|null, fundingTx:string|null, callSequence:string[], distinctContracts:number}>}
+ */
+export async function walletHistory(address, { explorer, fetchImpl = fetch }) {
+  const url = `${explorer}/api?module=account&action=txlist&address=${address}&sort=asc&page=1&offset=100`;
+  const res = await fetchImpl(url);
+  if (!res.ok) throw new Error(`explorer ${res.status} for ${address}`);
+  const body = await res.json();
+  const txs = Array.isArray(body.result) ? body.result : [];
+  const me = address.toLowerCase();
+  const inbound = txs.find((t) => t.to?.toLowerCase() === me && BigInt(t.value ?? "0") > 0n);
+  const outbound = txs.filter((t) => t.from?.toLowerCase() === me && t.to);
+  return {
+    address,
+    firstTxAt: txs.length ? Number(txs[0].timeStamp) : null,
+    funder: inbound ? inbound.from.toLowerCase() : null,
+    fundedAt: inbound ? Number(inbound.timeStamp) : null,
+    fundingTx: inbound?.hash ?? null,
+    callSequence: outbound.slice(0, 5).map((t) => t.to.toLowerCase()),
+    distinctContracts: new Set(outbound.map((t) => t.to.toLowerCase())).size,
+  };
+}
+
+/** Look up wallet histories with small concurrency so we stay polite to the explorer. */
 export async function lookupAll(addresses, opts, concurrency = 4) {
   const out = new Array(addresses.length);
   let i = 0;
@@ -77,9 +103,9 @@ export async function lookupAll(addresses, opts, concurrency = 4) {
     while (i < addresses.length) {
       const k = i++;
       try {
-        out[k] = await firstFunder(addresses[k], opts);
+        out[k] = await walletHistory(addresses[k], opts);
       } catch (e) {
-        out[k] = { address: addresses[k], funder: null, fundedAt: null, error: String(e.message ?? e) };
+        out[k] = { address: addresses[k], firstTxAt: null, funder: null, fundedAt: null, fundingTx: null, callSequence: [], distinctContracts: 0, error: String(e.message ?? e) };
       }
     }
   }
@@ -91,7 +117,7 @@ export async function lookupAll(addresses, opts, concurrency = 4) {
  * Optional plain-English report for the Mayors. Rules already decided; Claude only explains.
  * Skipped when no Anthropic credentials are configured.
  */
-export async function explain({ clusters, cleanCount, sybilCount }, { client, model = "claude-opus-5-5" } = {}) {
+export async function explain({ clusters, cleanCount, sybilCount, review = [] }, { client, model = "claude-opus-5-5" } = {}) {
   if (!client) return null;
   const response = await client.beta.messages.create({
     model,
@@ -100,11 +126,21 @@ export async function explain({ clusters, cleanCount, sybilCount }, { client, mo
     fallbacks: "default",
     output_config: { effort: "low" },
     system:
-      "You are Scout, the sybil analyst for an airdrop on a testnet. Write a short report (max 150 words) for the 3 Mayors who must approve the claim list. Only describe the evidence given. Do not invent addresses or numbers. End with one line: what the Mayors should check before approving.",
+      "You are Scout, the sybil analyst for an airdrop on a testnet. Write a short report (max 150 words) for the 3 Mayors who must approve the claim list. Only describe the evidence given. Do not invent addresses or numbers. If `review` wallets are listed, they are borderline: summarise their evidence in one or two sentences so the Mayors can decide. End with one line: what the Mayors should check before approving.",
     messages: [
       {
         role: "user",
-        content: JSON.stringify({ cleanCount, sybilCount, clusters }, null, 2),
+        content: JSON.stringify(
+          {
+            cleanCount,
+            sybilCount,
+            reviewCount: review.length,
+            clusters,
+            review: review.map((r) => ({ address: r.address, score: r.score, reason: r.reason, signals: r.signals })),
+          },
+          null,
+          2,
+        ),
       },
     ],
   });
