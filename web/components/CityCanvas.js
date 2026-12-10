@@ -67,21 +67,27 @@ function parseArt(svg) {
 }
 
 /**
- * Which tower each wallet lives in. Flagged wallets fill the last windows together, so a farm
- * reads as one "bad block" instead of ✕ pins all over town.
+ * Which tower each wallet lives in. Placement depends only on the property number, never on status.
  */
 export function layoutWallets(wallets, slots) {
+  // Each wallet keeps one window for good: `propertyIndex` comes from the Courier's durable city
+  // store (agents/src/city-store.js). Status never moves a wallet, so a review, a flag or an appeal
+  // does not shift anyone's home or group them into a visible block.
+  // Wallets without a property yet (not on any round's list) go after the known ones, by address.
   const byTower = new Map();
   const slotOf = new Map();
-  const ordered = [...wallets.filter((w) => w.status !== "flagged"), ...wallets.filter((w) => w.status === "flagged")];
-  const offset = Math.max(0, slots.length - ordered.length);
-  ordered.forEach((w, n) => {
-    const i = n < ordered.length - wallets.filter((x) => x.status === "flagged").length ? n : n + offset;
+  if (!slots.length) return { byTower, slotOf };
+  const known = wallets.filter((w) => Number.isInteger(w.propertyIndex));
+  const base = known.reduce((m, w) => Math.max(m, w.propertyIndex + 1), 0);
+  const rest = wallets.filter((w) => !Number.isInteger(w.propertyIndex)).sort((a, b) => (a.address < b.address ? -1 : 1));
+  const place = (w, i) => {
     const s = slots[i % slots.length];
     slotOf.set(w.address, s);
     if (!byTower.has(s.t)) byTower.set(s.t, []);
     byTower.get(s.t).push(w);
-  });
+  };
+  known.forEach((w) => place(w, w.propertyIndex));
+  rest.forEach((w, n) => place(w, base + n));
   return { byTower, slotOf };
 }
 

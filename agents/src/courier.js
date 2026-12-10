@@ -105,11 +105,15 @@ http
         return json(res, 200, { round, flagged: flagged.has(a), reason: flagged.get(a) ?? null, appeal: appeals.find(a, round) ?? null, appealWindowClosesAt: windowClosesAtFor(a) });
       }
       if (req.method === "GET" && url.pathname === "/city") {
-        await cityFeed.refresh();
-        return json(res, 200, buildSnapshot({
+        await syncCity();
+        const snap = buildSnapshot({
           events: cityFeed.events(), claims, scout: loadReport(), state: await c.state(), courier: c.courier,
           vault: process.env.VAULT, explorer: EXPLORER, head: cityFeed.head(),
-        }));
+        });
+        // Stable home per wallet: the property number from the durable store (0-based).
+        const index = new Map(cityStore.properties().map((p, i) => [p.wallet, i]));
+        snap.wallets = snap.wallets.map((w) => (index.has(w.address) ? { ...w, propertyIndex: index.get(w.address) } : w));
+        return json(res, 200, snap);
       }
       if (req.method === "GET" && url.pathname === "/city/evolution") {
         await syncCity();
