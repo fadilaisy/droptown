@@ -9,6 +9,7 @@ export default function TopBar({ active, address, onConnect, sample = false, wal
       <nav aria-label="Main navigation" className="main-nav">
         <Link className="nav" href={city} aria-current={active === "City" ? "page" : undefined}>City</Link>
         {!sample && <Link className="nav" href="/claim" aria-current={active === "Claim" ? "page" : undefined}>Claim</Link>}
+        {!sample && <Link className="nav" href="/organize" aria-current={active === "Organize" ? "page" : undefined}>Organize</Link>}
       </nav>
       <div className="spacer" />
       <span className="network">{sample ? "Demo mode" : "● Aevum testnet 44005"}</span>

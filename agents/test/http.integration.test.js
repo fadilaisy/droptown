@@ -10,6 +10,7 @@ import { createCityStore } from "../src/city-store.js";
 import { createAppealStore, appealTypedData } from "../src/appeals.js";
 import { createReviewStore } from "../src/review.js";
 import { campaignOf, caseViewTypedData, mayorViewTypedData } from "../src/privacy.js";
+import { claimsFromEntries } from "../src/claims-publish.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 const KEY = (n) => "0x" + n.toString(16).padStart(64, "0");
@@ -70,6 +71,7 @@ beforeAll(async () => {
     ctx: { chainId: 44005, vault, campaign },
     cityFeed: { refresh: async () => {}, events: () => [], head: () => 0n },
     cityStore: createCityStore({ campaignId: campaign }),
+    saveClaims: (file) => writeJson(claimsFile, file),
     limits: { read: 10000, write: 10000 },
   });
   server = http.createServer(app);
@@ -213,5 +215,39 @@ describe("Scout report must belong to the open round", () => {
     const signature = await stranger.signTypedData(caseViewTypedData({ ctx: { chainId: 44005, vault, campaign }, wallet: stranger.address, round: 1, nonce: nonce(121), deadline }));
     const view = await post("/case", { wallet: stranger.address, campaign, round: 1, nonce: nonce(121), deadline, signature });
     expect(view.body).toMatchObject({ restricted: true, reason: "new report", canAppeal: true });
+  });
+});
+
+describe("organizer publishes the claim list from the browser (POST /claims)", () => {
+  const a = privateKeyToAccount(KEY(0xa1)).address;
+  const b = privateKeyToAccount(KEY(0xb2)).address;
+  const entries = [{ address: a, amount: "100000" }, { address: b, amount: "250000" }];
+  const root = claimsFromEntries(entries).root;
+
+  it("refuses a list whose root is not the open round's on-chain root, and keeps the old file", async () => {
+    writeJson(claimsFile, claimsFor(ROOT1, flagged.address));
+    chain = { ...chainState(), root: ROOT1 };
+    const r = await post("/claims", { entries });
+    expect(r.status).toBe(409);
+    expect(JSON.parse(fs.readFileSync(claimsFile, "utf8")).root).toBe(ROOT1);
+  });
+
+  it("keeps a list that rebuilds to the on-chain root, then quote works for it with no restart", async () => {
+    chain = { ...chainState(), round: 2n, root };
+    const r = await post("/claims", { entries });
+    expect(r).toMatchObject({ status: 200, body: { root, total: "350000", wallets: 2 } });
+    const saved = JSON.parse(fs.readFileSync(claimsFile, "utf8"));
+    expect(saved.claims[b.toLowerCase()].proof.length).toBeGreaterThan(0); // proofs built by the Courier
+    expect(await get("/quote/" + b)).toMatchObject({ status: 200, body: { eligible: true, amount: "250000", round: "2" } });
+  });
+
+  it("ignores proofs or roots sent by the browser and rejects bad entries", async () => {
+    chain = { ...chainState(), round: 2n, root };
+    expect((await post("/claims", { entries: [] })).status).toBe(400);
+    expect((await post("/claims", { entries: [{ address: "0x12", amount: "1" }] })).status).toBe(400);
+    expect((await post("/claims", { entries: [{ address: a, amount: "-5" }] })).status).toBe(400);
+    expect((await post("/claims", { entries: [entries[0], entries[0]] })).status).toBe(400);
+    const forged = await post("/claims", { entries: [{ address: a, amount: "999999999" }], root });
+    expect(forged.status).toBe(409);
   });
 });
