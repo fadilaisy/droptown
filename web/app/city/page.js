@@ -74,6 +74,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
   const towerTrigger = useRef(null);
   const [me, setMe] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [replay, setReplay] = useState(null);
   const [guide, setGuide] = useState(false);
   const [missionStep, setMissionStep] = useState(0);
   const [towers, setTowers] = useState({ byTower: new Map(), names: [] });
@@ -251,7 +252,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
           {city.evolution && <CityProgress evolution={city.evolution} sample={sample} />}
           <div className="city" data-testid="city">
             <div className="city-map" ref={mapPanel} tabIndex={-1} role="region" aria-label="City map" data-guided={guided} data-stage={activeStage} data-city-stage={city.evolution?.stage ?? "settlement"} data-sample={sample}>
-              <CityCanvas city={city} guided={guided} demoDelivery={guided} me={sample ? example?.address : me} selected={mapSelection} onSelect={onSelect} onLayout={onLayout} />
+              <CityCanvas city={city} guided={guided} demoDelivery={guided} replay={replay} me={sample ? example?.address : me} selected={mapSelection} onSelect={onSelect} onLayout={onLayout} />
               {activeStage === 1 && <span className="house-marker" style={markerPosition(150, 256)} data-testid="mission-map-marker">Factory · Funded</span>}
               {activeStage === 2 && <span className="house-marker" style={markerPosition(483, 109)} data-testid="mission-map-marker">Mayor Hall · Approved</span>}
               <span className="city-round ctag" data-testid="round-tag">Round {city.round} · {sample ? "Sample" : city.paused ? "Paused" : "Live"}</span>
@@ -259,12 +260,13 @@ function CityScreen({ sample, onClaim, refreshToken }) {
             <ul className="legend" aria-label="Map legend">
               <li><span className="legend-house" aria-hidden="true">⌂</span> House = wallet</li>
               <li><span className="legend-lit" aria-hidden="true">▮</span> Lit window = claimed</li>
-              <li><span className="legend-route" aria-hidden="true">→</span> Courier payout</li>
+              <li><span className="legend-ground" aria-hidden="true">━</span> Ground roads · city infrastructure</li>
+              <li><span className="legend-route" aria-hidden="true">⌒</span> Air route · gasless Courier payout</li>
               <li><span className="legend-citizen" aria-hidden="true">★</span> Citizen (next round)</li>
               <li><span className="legend-review" aria-hidden="true">┄</span> Under review</li>
             </ul>
           </div>
-          <p className="text city-map-hint">Select a tower to see its wallets and their statuses. {!sample && <>Updates every {POLL_MS / 1000} s.</>}</p>
+          <p className="text city-map-hint">Factory / vault, Mayor Hall (Central Civic), and Scout HQ (East Observatory) are connected by ground streets. Courier flights go directly to recipient windows. Select a tower to see its wallets and their statuses. {!sample && <>Updates every {POLL_MS / 1000} s.</>}</p>
           <label className="city-picker">
             <span>Browse towers</span>
             <select
@@ -322,7 +324,13 @@ function CityScreen({ sample, onClaim, refreshToken }) {
             </p>
           </section>
 
-          <Deliveries deliveries={city.evolution?.deliveries ?? []} sample={sample} />
+          <Deliveries deliveries={city.evolution?.deliveries ?? []} sample={sample}
+            canReplay={d => city.wallets.some(w => w.address.toLowerCase() === d.wallet?.toLowerCase())}
+            onReplay={sample ? undefined : d => {
+              setReplay({ tx: d.tx, wallet: d.wallet });
+              mapPanel.current?.scrollIntoView({ block: "center", behavior: "instant" });
+              mapPanel.current?.focus({ preventScroll: true });
+            }} />
 
           <section className="ccard" aria-label="Agent activity" data-testid="feed">
             <h2 className="h2">Agent activity</h2>

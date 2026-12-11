@@ -352,3 +352,22 @@ body:has(.cta-bar) .foot { padding-bottom: calc(var(--cta-h, 64px) + 16px); }
 @media (max-width: 850px) {
   .claim-drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 62dvh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 }
+
+/* Elevated routes are drawn above building art; ground streets stay static. */
+.legend-ground { color: #8190a4; }
+.air-route-halo { stroke: #56b4e9; stroke-width: 8; opacity: .16; stroke-linecap: round; }
+.air-route-core { stroke: #83eaf0; stroke-width: 2; stroke-dasharray: 6 4; stroke-linecap: round; opacity: .94; }
+.air-route-arrival { stroke: #83eaf0; stroke-width: 1.5; opacity: .85; }
+@media (prefers-reduced-motion: reduce) {
+  #air-routes { display: none; }
+  .demo-delivery .air-route-halo { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo-delivery { animation: demo-flight-clear 2.5s ease-out both; }
+  @keyframes demo-flight-clear { 0%, 76% { opacity: 1; } 100% { opacity: 0; } }
+}
+
+.flight-replay { color: var(--route); background: transparent; border: 0; padding: 6px 0; cursor: pointer; min-height: 44px; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.flight-replay:focus-visible { outline: 2px solid var(--route); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .flight-replay { display: none; } }

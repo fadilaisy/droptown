@@ -25,7 +25,7 @@ jobs:
         with: { node-version: 22 }
       - name: Live deployment configuration checks
         working-directory: web
-        run: node --test test/live-config.test.mjs
+        run: node --test test/live-config.test.mjs test/city-flight.test.mjs
       - name: Agents deps (the browser test serves real agents/src output)
         working-directory: agents
         run: npm ci

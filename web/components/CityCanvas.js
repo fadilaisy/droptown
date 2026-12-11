@@ -2,15 +2,12 @@
 // The city: the Neon Metropolis art from Figma (public/city-art.svg, node 29:72157), driven by real vault data.
 // Each short window line on a tower is one wallet:
 //   lit yellow = claimed this round · dashed = under review · shield = returning citizen · dim = eligible or resting.
-// A Courier pod drives Factory → Mayor hall → tower for every new relayed claim.
+// Ground streets are static infrastructure; confirmed Courier claims fly directly from the vault to a window.
 import { useEffect, useRef, useState } from "react";
 
 const NS = "http://www.w3.org/2000/svg";
-const C = { route: "#71e0e8", pod: "#83eaf0", window: "#f0e442", citizen: "#e69f00", sybil: "#d55e00", success: "#009e73", review: "#9db1c4" };
-const FACTORY = [190, 332];
-const HALL = [476, 306];
-const D1 = [478, 179];
-const D2 = [397, -161]; // the two street directions in the art
+const C = { route: "#71e0e8", window: "#f0e442", citizen: "#e69f00", sybil: "#d55e00", success: "#009e73", review: "#9db1c4" };
+import { FACTORY_LAUNCH, flightPath, windowCenter } from "../lib/city-flight.mjs";
 
 const el = (tag, attrs, parent) => {
   const e = document.createElementNS(NS, tag);
@@ -24,20 +21,6 @@ const isPink = (hex) => {
   const r = n >> 16, g = (n >> 8) & 255;
   return r > 150 && r > g + 40;
 };
-function leg(A, B) {
-  const det = D1[0] * D2[1] - D1[1] * D2[0], dx = B[0] - A[0], dy = B[1] - A[1], a = (dx * D2[1] - dy * D2[0]) / det;
-  return [[A[0] + a * D1[0], A[1] + a * D1[1]], B];
-}
-const plen = (pts) => pts.slice(1).reduce((s, p, k) => s + Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]), 0);
-function at(pts, d) {
-  for (let k = 1; k < pts.length; k++) {
-    const l = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-    if (d <= l) { const u = d / l; return [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * u, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * u]; }
-    d -= l;
-  }
-  return pts[pts.length - 1];
-}
-
 /** Read the Figma art once: towers and their short window lines (one slot per wallet). */
 function parseArt(svg) {
   const towers = [...svg.querySelectorAll('g[id^="tower-"]')].map((g, ti) => {
@@ -91,7 +74,7 @@ export function layoutWallets(wallets, slots) {
   return { byTower, slotOf };
 }
 
-export default function CityCanvas({ city, me, selected, guided, demoDelivery, onSelect, onLayout }) {
+export default function CityCanvas({ city, me, selected, guided, demoDelivery, replay, onSelect, onLayout }) {
   const host = useRef(null);
   const model = useRef(null);
   const seen = useRef(null);
@@ -111,8 +94,8 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
       const { towers, slots } = parseArt(svg);
       const fx = el("g", { id: "fx" }, svg);
       const pins = el("g", { id: "pins" }, fx);
-      const pods = el("g", { id: "pods" }, fx);
-      const m = { svg, towers, slots, pins, pods, couriers: [], motion: matchMedia("(prefers-reduced-motion: reduce)") };
+      const flights = el("g", { id: "air-routes", "aria-hidden": "true", "data-layer": "elevated-flight" }, fx);
+      const m = { svg, towers, slots, pins, flights, slotOf: new Map(), couriers: [], motion: matchMedia("(prefers-reduced-motion: reduce)") };
       model.current = m;
       towers.forEach((t, ti) => {
         t.g.addEventListener("click", (e) => { e.stopPropagation(); onSelect?.(ti, t.g); });
@@ -127,15 +110,20 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
         const dt = Math.min(0.1, (now - prev) / 1000);
         prev = now;
         if (m.motion.matches) {
-          m.couriers.forEach(({ pod }) => pod.remove());
+          m.couriers.forEach(({ group }) => group.remove());
           m.couriers = [];
           return;
         }
         for (const c of m.couriers) {
-          c.d += dt * 160;
-          const p = at(c.pts, Math.min(c.d, c.len));
-          c.pod.setAttribute("transform", `translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`);
-          if (c.d >= c.len) { c.pod.remove(); c.done = true; }
+          c.elapsed += dt;
+          const t = Math.min(1, c.elapsed / c.duration);
+          const distance = c.len * Math.min(1, t * 1.2);
+          const p = c.path.getPointAtLength(distance);
+          const ahead = c.path.getPointAtLength(Math.min(c.len, distance + 1));
+          const angle = distance < c.len ? Math.atan2(ahead.y - p.y, ahead.x - p.x) * 180 / Math.PI : c.angle;
+          c.angle = angle;
+          c.pod.setAttribute("transform", `translate(${p.x.toFixed(1)},${p.y.toFixed(1)}) rotate(${angle.toFixed(1)})`);
+          if (t >= 1) { c.group.remove(); c.done = true; }
         }
         m.couriers = m.couriers.filter((c) => !c.done);
         if (m.couriers.length) raf = requestAnimationFrame(frame);
@@ -144,6 +132,23 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
         if (raf || !m.couriers.length) return;
         prev = performance.now();
         raf = requestAnimationFrame(frame);
+      };
+      m.fly = e => {
+        const s = m.slotOf.get(String(e.account ?? "").toLowerCase());
+        if (!s || m.motion.matches || m.couriers.some(c => c.group.dataset.flight === e.tx)) return;
+        const end = windowCenter(s.d);
+        const d = flightPath(end);
+        const group = el("g", { "data-flight": e.tx }, m.flights);
+        el("path", { d, class: "air-route-halo", fill: "none" }, group);
+        const path = el("path", { d, class: "air-route-core", fill: "none", "data-flight-path": "" }, group);
+        el("circle", { cx: end[0], cy: end[1], r: 5, class: "air-route-arrival", fill: "none" }, group);
+        const pod = el("g", { "data-pod": e.tx, transform: `translate(${FACTORY_LAUNCH.join(",")})` }, group);
+        el("ellipse", { cx: -3, cy: 5, rx: 8, ry: 2.5, fill: "#56b4e9", opacity: .35 }, pod);
+        el("path", { d: "M-8 0L-2 -5L6 -4L10 0L6 4L-2 5Z", fill: "#83eaf0", stroke: "#10202e" }, pod);
+        el("path", { d: "M-1 -3L5 -2L7 0L-1 1Z", fill: "#25465c" }, pod);
+        const len = path.getTotalLength();
+        m.couriers.push({ group, pod, path, len, elapsed: 0, duration: Math.max(1.4, Math.min(3.2, len / 190)), angle: 0 });
+        m.startCourierMotion();
       };
       setReady(true);
     })();
@@ -156,6 +161,7 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
     const m = model.current;
     if (!ready || !m || !city) return;
     const { byTower, slotOf } = layoutWallets(city.wallets, m.slots);
+    m.slotOf = slotOf;
     onLayout?.(byTower, m.towers.map((t) => t.name));
 
     const bySlot = new Map();
@@ -191,8 +197,7 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
     });
     const mine = me && slotOf.get(me.toLowerCase());
     if (mine) {
-      const n = mine.d.match(/-?[\d.]+/g).map(Number);
-      const x = (n[0] + n[2]) / 2, y = (n[1] + n[3]) / 2;
+      const [x, y] = windowCenter(mine.d);
       const p = el("g", { transform: `translate(${x},${y})`, "data-pin": "you" }, m.pins);
       if (city.sample) {
         el("circle", { r: 11, class: "house-pulse", fill: "none", stroke: C.route, "stroke-width": 2, "vector-effect": "non-scaling-stroke" }, p);
@@ -209,19 +214,19 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
     if (seen.current && !city.sample && !m.motion.matches) {
       for (const e of txs) {
         if (seen.current.has(e.tx)) continue;
-        const s = slotOf.get(e.account);
-        if (!s) continue;
-        const tw = m.towers[s.t], end = [tw.base[0], tw.base[1] + 6];
-        const pts = [FACTORY, ...leg(FACTORY, HALL), ...leg(HALL, end)];
-        const pod = el("g", { "data-pod": e.tx }, m.pods);
-        el("circle", { r: 7, fill: C.pod, opacity: 0.25 }, pod);
-        el("rect", { x: -5, y: -3.5, width: 10, height: 7, rx: 2, fill: C.pod, stroke: "#0b1020" }, pod);
-        m.couriers.push({ pod, pts, len: plen(pts), d: 0 });
+        m.fly(e);
       }
     }
     m.startCourierMotion();
-    seen.current = new Set(txs.map((e) => e.tx));
+    // Retain seen transaction IDs for this mount, even if an event falls out of the feed.
+    if (!seen.current) seen.current = new Set();
+    for (const e of txs) seen.current.add(e.tx);
   }, [city, ready, me, onLayout]);
+
+  // Explicit replays are presentation-only and never submit a transaction.
+  useEffect(() => {
+    if (ready && replay && !city.sample) model.current?.fly({ tx: replay.tx, account: replay.wallet });
+  }, [ready, replay]);
 
   // Selection is immediate and independent of repainting the wallet and Courier layers.
   useEffect(() => {
@@ -233,14 +238,15 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
   }, [ready, selected]);
 
   const demoPath = demoDelivery && house
-    ? `M190 332 Q310 386 467 309 Q415 255 ${house.x} ${house.y}`
+    ? flightPath([house.x, house.y])
     : null;
   return <>
     <div className="city-art" ref={host} data-ready={ready} />
     {demoPath && <svg className="demo-delivery" viewBox="0 0 976 560" aria-hidden="true">
-      <path className="demo-delivery-path" d={demoPath} fill="none" />
+      <path className="air-route-halo" d={demoPath} fill="none" />
+      <path className="air-route-core" data-demo-flight-path="" d={demoPath} fill="none" />
       <circle className="demo-delivery-runner" r="7">
-        <animateMotion dur="0.9s" path={demoPath} fill="freeze" />
+        <animateMotion dur="1.8s" path={demoPath} fill="freeze" />
       </circle>
     </svg>}
     {guided && house && <span className="house-marker" data-testid="house-marker" style={{ "--house-x": `${house.x / 976 * 100}%`, "--house-y": `${house.y / 560 * 100}%` }}>Demo payout · Recipient</span>}

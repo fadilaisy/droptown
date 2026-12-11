@@ -77,6 +77,8 @@ try {
   await p.locator(".city-art svg").waitFor();
   await p.getByText(`${c0} / ${eligibleTotal}`).waitFor();
   ok(true, `stats show ${c0} / ${eligibleTotal} claimed before the new claims`);
+  ok(await p.locator('[data-layer="ground-roads"]').count() === 1, "ground roads are always present");
+  ok(await p.locator('[data-flight]').count() === 0, "historical receipts do not animate on initial load");
   ok(await p.locator('[data-pin="sybil"]').count() === 0, "restricted wallets get no public pin");
   await p.screenshot({ path: `${SHOTS}/city-0-before.png` });
 
@@ -92,8 +94,12 @@ try {
   ok(true, `city updates to ${c0 + 5} / ${eligibleTotal} within one polling cycle`);
   ok(await p.locator('.win[data-state="claimed"]').count() >= c0 + 5, "claimed windows are lit");
   ok(await p.locator('[data-testid="feed"]').getByText(/Delivered 0.1 tUSD8/).count() >= 5, "feed shows the five Courier deliveries");
-  await p.waitForTimeout(1500);
+  const flight = p.locator("[data-flight-path]").first();
+  await flight.waitFor({ state: "attached", timeout: 5000 });
+  ok(await flight.evaluate(path => path.getAttribute("d").startsWith("M190 284 C") && path.closest("#air-routes") !== null), "confirmed Courier uses raised direct route, not ground roads");
   await p.screenshot({ path: `${SHOTS}/city-1-claims.png` });
+  await p.waitForFunction(() => document.querySelectorAll("[data-flight]").length === 0, undefined, { timeout: 10000 });
+  ok(await p.locator('[data-layer="ground-roads"]').count() === 1, "ground roads persist after flight cleanup");
 
   // 3. Scout's reasons are private: nothing in the public city names them.
   snap = await city();
@@ -162,6 +168,7 @@ try {
   ok(await demoTower.count() === 0, "the demo does not open unrelated wallet addresses");
   await p.getByTestId("house-marker").waitFor();
   ok(await p.locator('[data-pod]').count() === 0, "simulation does not trigger live Courier data");
+  ok((await p.locator("[data-demo-flight-path]").getAttribute("d")).startsWith("M190 284 C"), "demo shares the direct vault flight geometry");
   ok(await p.getByRole("link", { name: "Claim", exact: true }).count() === 0, "sample demo offers no live claim link");
   ok(await p.getByRole("button", { name: "Connect wallet" }).count() === 0, "sample demo offers no live wallet control");
   await p.getByRole("button", { name: "Find recipient on the map" }).click();

@@ -110,6 +110,15 @@ try {
   ok((await p.getByTestId("stage-next-round").getAttribute("data-reached")) === "false", "next-round not reached in round 1");
   ok(await p.getByTestId("eligibility-bar").getByRole("button", { name: "Check my eligibility" }).isVisible(), "persistent eligibility CTA without a wallet");
   ok((await p.getByTestId("delivery").count()) === 2, "both confirmed round 1 deliveries listed");
+  await p.locator('#roads[data-layer="ground-roads"]').waitFor();
+  ok(await p.locator("#landmark-labels text").count() === 3, "all physical landmarks named on map");
+  ok(await p.locator("[data-flight]").count() === 0, "historical confirmations do not fly on initial load");
+  await p.getByRole("button", { name: "Replay flight" }).first().click();
+  const replayPath = p.locator("#air-routes [data-flight-path]");
+  await replayPath.waitFor({ state: "attached" });
+  ok((await replayPath.getAttribute("d")).startsWith("M190 284 C"), "explicit replay uses the elevated vault route");
+  ok(await p.locator("#roads [data-pod]").count() === 0, "Courier never animates on ground roads");
+  await replayPath.waitFor({ state: "detached", timeout: 6000 });
   await p.screenshot({ path: `${SHOTS}/p0-1-city-round1.png` });
   await ctx.close();
 
