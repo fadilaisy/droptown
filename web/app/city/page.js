@@ -259,12 +259,13 @@ function CityScreen({ sample, onClaim, refreshToken }) {
             <ul className="legend" aria-label="Map legend">
               <li><span className="legend-house" aria-hidden="true">⌂</span> House = wallet</li>
               <li><span className="legend-lit" aria-hidden="true">▮</span> Lit window = claimed</li>
-              <li><span className="legend-route" aria-hidden="true">→</span> Courier payout</li>
+              <li><span className="legend-ground" aria-hidden="true">━</span> Ground roads · city infrastructure</li>
+              <li><span className="legend-route" aria-hidden="true">⌒</span> Air route · gasless Courier payout</li>
               <li><span className="legend-citizen" aria-hidden="true">★</span> Citizen (next round)</li>
               <li><span className="legend-review" aria-hidden="true">┄</span> Under review</li>
             </ul>
           </div>
-          <p className="text city-map-hint">Select a tower to see its wallets and their statuses. {!sample && <>Updates every {POLL_MS / 1000} s.</>}</p>
+          <p className="text city-map-hint">Factory / vault, Mayor Hall (Central Civic), and Scout HQ (East Observatory) are connected by ground streets. Courier flights go directly to recipient windows. Select a tower to see its wallets and their statuses. {!sample && <>Updates every {POLL_MS / 1000} s.</>}</p>
           <label className="city-picker">
             <span>Browse towers</span>
             <select

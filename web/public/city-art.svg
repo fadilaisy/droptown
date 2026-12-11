@@ -10,8 +10,10 @@
 <path d="M475 163.6L936 337.4L938 358.4L536 520.4L486 521.1L39 352.6L39 322.1" stroke="#383851" stroke-width="1.5" stroke-linejoin="round"/>
 </g>
 <!-- Ground streets follow the gaps between building plots. -->
-<g id="roads" stroke-linecap="round" stroke-linejoin="round">
+<g id="roads" data-layer="ground-roads" stroke-linecap="round" stroke-linejoin="round">
 <path d="M222 318.4L440 230.5L829 377.2L707 426.4L577 377.4L537 393.5L278 295.8M72 342.2L285 422.5L606 293.1M577 377.4L699 328.2M653 406L463 482.6L512 501.1M616 296.9L719 255.4L888 319.1L863 329.2" stroke="#414F65" stroke-width="11.6"/>
+<path d="M212 328L222 332L243 323.6M483 334.8L502 342L519 335.2M741.6 302.7L753 307L739 312.6" stroke="#414F65" stroke-width="8"/>
+<path d="M212 328L222 332L243 323.6M483 334.8L502 342L519 335.2M741.6 302.7L753 307L739 312.6" stroke="#111827" stroke-width="6"/>
 <path id="ground-street-centerlines" d="M222 318.4L440 230.5L829 377.2L707 426.4L577 377.4L537 393.5L278 295.8M72 342.2L285 422.5L606 293.1M577 377.4L699 328.2M653 406L463 482.6L512 501.1M616 296.9L719 255.4L888 319.1L863 329.2" stroke="#111827" stroke-width="9.2"/>
 <path d="M455 236.2L590 287.1M629 301.8L686 323.3M715 334.2L815 371.9M461 351.6L589 300" stroke="#7A899C" stroke-width=".7" stroke-dasharray="4 7" opacity=".58"/>
 </g>
@@ -74,7 +76,7 @@
 <path id="Vector_43" d="M608 124V241M620 129V246" stroke-width="2" stroke="#8D7FD2"/>
 <path id="Vector_44" d="M640 132L651 128M640 155L651 151M640 178L651 174M640 201L651 197M640 224L651 220M640 247L651 243" stroke-width="2" stroke="#65C5D9"/>
 </g>
-<g id="tower-05-east-observatory">
+<g id="tower-05-east-observatory" data-landmark="scout-hq">
 <path id="Vector_45" d="M697 174L741 190V301L697 285V174Z" fill="#182235" stroke="#3C4B61"/>
 <path id="Vector_46" d="M741 190L775 176V287L741 301V190Z" fill="#27324A" stroke="#4B5A73"/>
 <path id="Vector_47" d="M697 174L731 160L775 176L741 190L697 174Z" fill="#3D4961" stroke="#647188"/>
@@ -101,7 +103,7 @@
 <path id="Vector_64" d="M357 197L375 190M357 216L375 209M357 235L375 228M357 254L375 247M357 273L375 266M357 292L375 285" stroke-width="2" stroke="#B987DF"/>
 <path id="Vector_65" d="M316 185V280M329 190V285M341 195V290" stroke-width="2" stroke="#5B91AA"/>
 </g>
-<g id="tower-08-central-civic">
+<g id="tower-08-central-civic" data-landmark="mayor-hall">
 <path id="Vector_66" d="M427 291L479 271L536 292V310L483 332L427 311V291Z" fill="#2B354B" stroke="#586882"/>
 <path id="Vector_67" d="M427 291L479 271L536 292L483 313L427 291Z" fill="#3A4660" stroke="#61738C"/>
 <path id="Vector_68" d="M444 110L483 125V310L444 295V110Z" fill="#1B263B" stroke-width="1.2" stroke="#4D6380"/>
@@ -144,7 +146,7 @@
 <path id="Vector_99" d="M708 285L733 294M708 305L733 314M708 325L733 334M708 345L733 354" stroke-width="2" stroke="#7F8EC9"/>
 <path id="Vector_100" d="M749 291V363M763 285V357" stroke-width="2" stroke="#64C9D8"/>
 </g>
-<g id="industrial-energy-plant">
+<g id="industrial-energy-plant" data-landmark="factory-vault">
 <path id="Vector_101" d="M91 290L160 263L212 282V328L143 356L91 337V290Z" fill="#192334" stroke="#455469"/>
 <path id="Vector_102" d="M143 309L212 282V328L143 356V309Z" fill="#263349" stroke="#485F75"/>
 <path id="Vector_103" d="M91 290L160 263L212 282L143 309L91 290Z" fill="#3D485D" stroke="#647486"/>
@@ -159,6 +161,9 @@
 <path id="Vector_112" d="M99 309L134 322M99 319L134 332" stroke-width="1.5" stroke="#91A9B8"/>
 <path id="Vector_113" d="M153 320L166 315M174 312L187 307M194 304L205 300" stroke-width="2" stroke="#61BDCC"/>
 <path id="Vector_114" d="M167 333L190 324V336L167 345V333Z" fill="#131E2C" stroke="#53647B"/>
+<!-- Elevated launch pad, shared coordinates with city-flight.mjs. -->
+<ellipse cx="190" cy="284" rx="11" ry="5" fill="#182b3e" stroke="#76c8d9" stroke-width="1.2"/>
+<ellipse cx="190" cy="284" rx="7" ry="3" fill="none" stroke="#76c8d9" stroke-width=".7"/>
 </g>
 <g id="tower-12-west-corner">
 <path id="Vector_115" d="M163 310L190 320V373L163 363V310Z" fill="#1D273B" stroke="#48556B"/>

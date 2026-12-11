@@ -352,3 +352,13 @@ body:has(.cta-bar) .foot { padding-bottom: calc(var(--cta-h, 64px) + 16px); }
 @media (max-width: 850px) {
   .claim-drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 62dvh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 }
+
+/* Elevated routes are drawn above building art; ground streets stay static. */
+.legend-ground { color: #8190a4; }
+.air-route-halo { stroke: #56b4e9; stroke-width: 8; opacity: .16; stroke-linecap: round; }
+.air-route-core { stroke: #83eaf0; stroke-width: 2; stroke-dasharray: 6 4; stroke-linecap: round; opacity: .94; }
+.air-route-arrival { stroke: #83eaf0; stroke-width: 1.5; opacity: .85; }
+@media (prefers-reduced-motion: reduce) {
+  #air-routes { display: none; }
+  .demo-delivery .air-route-halo { display: none; }
+}
