@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { short } from "../lib/aevum";
 
-export default function EligibilityBar({ me, mine, round, onConnect, onClaim, claimListCurrent = true }) {
+export default function EligibilityBar({ me, mine, round, onConnect, onClaim, claimListCurrent = true, availability }) {
   const bar = useRef(null);
   useEffect(() => {
     const h = bar.current?.offsetHeight ?? 0;
@@ -21,12 +21,18 @@ export default function EligibilityBar({ me, mine, round, onConnect, onClaim, cl
   } else if (!mine || mine.status === "not eligible this round") {
     text = `${short(me)} is not on round ${round}'s list.`;
     action = <a className="btn secondary" href="/claim" onClick={onClaim}>See why or ask for a review</a>;
+  } else if (mine.status === "eligible" && availability === "closed") {
+    text = "This round has closed. Watch your inbox for future rewards.";
+    action = <a className="btn secondary" href="#my-rewards">My rewards</a>;
+  } else if (mine.status === "eligible" && availability === "paused") {
+    text = "Eligible, but Courier delivery is temporarily unavailable.";
+    action = <a className="btn secondary" href="/claim" onClick={onClaim}>Check delivery status</a>;
   } else if (mine.status === "eligible") {
     text = `${short(me)} can claim in round ${round}.`;
     action = <a className="btn primary" href="/claim" onClick={onClaim}>Claim gasless</a>;
   } else if (mine.status === "claimed") {
     text = `${short(me)} claimed in round ${round}. Your home is lit.`;
-    action = null;
+    action = <a className="btn secondary" href="#my-rewards">My rewards</a>;
   } else {
     text = `${short(me)} is under review for round ${round}.`;
     action = <a className="btn secondary" href="/claim" onClick={onClaim}>Check status</a>;

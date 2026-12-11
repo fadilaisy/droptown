@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {availability,historyFor,formatReward} from "../lib/rewards.mjs";
+const wallet="0x"+"a".repeat(40),vault="0x"+"b".repeat(40),tx=n=>"0x"+String(n).padStart(64,"0");
+const city={vault,round:3,roundDeadline:200,courier:{cap:"1000000",spent:"100000",perClaimCap:"100000",expiry:300},evolution:{mode:"live",vault,round:3,properties:[{wallet,claims:[{round:1,tx:tx(1),amount:"100000"},{round:2,tx:tx(2),amount:"100000"},{round:2,tx:tx(2),amount:"100000"},{round:3,tx:"fake",amount:"900000"}]}]}};
+test("history is confirmed, same vault and deduplicated",()=>{const h=historyFor(city,wallet);assert.equal(h.count,2);assert.equal(h.level,"Resident");assert.equal(formatReward(h.total),"0.200000");assert.equal(historyFor({...city,evolution:{...city.evolution,vault:wallet}},wallet),null);assert.equal(historyFor({...city,evolution:{...city.evolution,mode:"simulation"}},wallet),null)});
+test("availability is conservative",()=>{const w={status:"eligible",amount:"100000"};assert.equal(availability(city,w,100),"available");assert.equal(availability(city,w,201),"closed");assert.equal(availability(city,w,100,true),"unknown");assert.equal(availability({...city,paused:true},w,100),"paused");assert.equal(availability({...city,courier:{...city.courier,spent:"1000000"}},w,100),"paused");assert.equal(availability(city,{...w,status:"claimed"},201),"claimed")});

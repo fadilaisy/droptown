@@ -13,6 +13,8 @@ import { hasWallet, connect, onWalletChange } from "../../lib/wallet";
 import { fetchCity, sampleCity, describe, AGENT_COLOR, POLL_MS } from "../../lib/city";
 import CityProgress from "../../components/CityProgress";
 import Deliveries from "../../components/Deliveries";
+import RewardInbox from "../../components/RewardInbox";
+import { availability } from "../../lib/rewards.mjs";
 import EligibilityBar from "../../components/EligibilityBar";
 import BottomSheet from "../../components/BottomSheet";
 import ClaimDrawer from "../../components/ClaimDrawer";
@@ -157,6 +159,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
     );
   }
 
+  const rewardState = availability(city, mine, undefined, Boolean(err));
   const t = city.totals;
   const cap = BigInt(city.courier.cap || 0), spent = BigInt(city.courier.spent || 0);
   const pct = cap > 0n ? Number((spent * 1000n) / cap) / 10 : 0;
@@ -223,7 +226,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
             <h1 className="h2">{me ? `Your house · ${short(me)}` : "Your house"}</h1>
             {!me ? (
               <>
-                <p className="text">Connect a wallet to find your window in the city.</p>
+                <p className="text">Connect a wallet to find your window in the city. Check eligibility for free, sign once if eligible, and watch the Courier deliver.</p>
                 <button className="btn primary" onClick={onConnect}>Connect wallet</button>
               </>
             ) : !mine ? (
@@ -233,7 +236,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
                 {mine.status === "eligible" && <p className="claim-amount">{fmt(mine.amount)} <span>tUSD8</span></p>}
                 <p className="text">
                   {mine.status === "claimed" && `${fmt(mine.amount)} tUSD8 claimed this round. Your window is lit ▮.`}
-                  {mine.status === "eligible" && "Sign once; the Courier pays the gas."}
+                  {mine.status === "eligible" && (rewardState === "available" ? "Sign once; the Courier pays the gas." : rewardState === "closed" ? "This round has closed." : "Check delivery availability before signing.")}
                   {mine.status === "under review" && "Your wallet is being reviewed before the list is final."}
                   {mine.status === "not eligible this round" && (mine.citizen ? "Your home and past claims stay. This wallet is not on this round's list." : "This wallet is not on this round's list. Your home stays.")}
                 </p>
@@ -241,11 +244,13 @@ function CityScreen({ sample, onClaim, refreshToken }) {
                   <Tag tone={statusOf(mine.status).tone}>{statusOf(mine.status).glyph} {statusOf(mine.status).label}</Tag>
                   {mine.citizen && <Tag tone="citizen">★ Citizen</Tag>}
                 </div>
-                {mine.status === "eligible" && <a className="btn primary" href="/claim" onClick={onClaim}>Claim gasless</a>}
+                {mine.status === "eligible" && rewardState === "available" && <a className="btn primary" href="/claim" onClick={onClaim}>Claim gasless</a>}
+                {mine.status === "eligible" && rewardState !== "available" && rewardState !== "closed" && <a className="btn secondary" href="/claim" onClick={onClaim}>Check delivery status</a>}
                 {mine.status === "not eligible this round" && <a className="btn secondary" href="/claim" onClick={onClaim}>See why or ask for a review</a>}
                 {mine.claimTx && <a className="wline-tx" href={txUrl(mine.claimTx)} target="_blank" rel="noreferrer">tx {short(mine.claimTx)} ↗</a>}
               </>
             )}
+            {me && <a className="btn secondary" href="#my-rewards">My rewards &amp; history</a>}
           </section>}
         </BottomSheet>
         <div className="city-main">
@@ -306,6 +311,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
         )}
 
         <section className="city-extra" aria-label="Round details">
+          {!sample && <RewardInbox city={city} me={me} mine={mine} stale={Boolean(err)} onClaim={onClaim} />}
           {sample && <h2 className="h2 round-details-title">Sample round totals</h2>}
           <div className="stats">
             <Stat label={`WALLETS IN ROUND ${city.round}`} value={t.wallets} detail={`${t.citizens} are citizens ★`} />
@@ -355,7 +361,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
           </section>
         </section>
       </main>
-      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} onClaim={onClaim} claimListCurrent={city.claimListCurrent !== false} />}
+      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} onClaim={onClaim} claimListCurrent={city.claimListCurrent !== false && !err} availability={rewardState} />}
       <footer className="foot">
         Only tUSD8 on QDay Aevum testnet (chain 44005). Citizen ★ is list status for the next round, not a token.
         {city.vault && !city.sample && <> Vault <a href={addressUrl(city.vault)} target="_blank" rel="noreferrer">{short(city.vault)} ↗</a></>}
