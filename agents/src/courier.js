@@ -2,6 +2,7 @@
 // HTTP Courier. Env: COURIER_KEY, VAULT, CLAIMS_FILE (default out/claims.json), PORT (default 8787)
 //   GET  /quote/:address  -> typed data to sign
 //   POST /relay           -> { account, deadline, signature } -> { hash }
+//   POST /claims          -> { entries: [{ address, amount }] } organizer's list; kept only if it rebuilds to the open round's on-chain root
 //   GET  /health          -> courier caps + expiry
 // Public (neutral words, no reasons, scores, signals or signatures):
 //   GET  /scout/:address  -> "eligible" or "not eligible this round", nothing else   GET /scout/stats -> false-positive counter
@@ -21,6 +22,7 @@
 // APPEALS_FILE (default out/appeals.json) is campaign-wide: keep one file across rounds so replay keeps history.
 import http from "node:http";
 import fs from "node:fs";
+import path from "node:path";
 import { createWalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { aevum, transport, publicClient as makePublic, requireChain, EXPLORER } from "./config.js";
@@ -35,19 +37,36 @@ import { createCourierApp } from "./courier-app.js";
 
 const claimsFile = process.env.CLAIMS_FILE ?? "out/claims.json";
 const scoutFile = process.env.SCOUT_REPORT ?? "out/scout-report.json";
-const loadClaims = () => JSON.parse(fs.readFileSync(claimsFile, "utf8")); // re-read on every use
+// Before the first round there is no file yet: an empty list matches no root, so nothing is claimable.
+const loadClaims = () => (fs.existsSync(claimsFile) ? JSON.parse(fs.readFileSync(claimsFile, "utf8")) : { root: null, total: "0", claims: {} }); // re-read on every use
+// Write to a temp file, then rename, so a reader never sees half a list.
+const saveClaims = (file) => {
+  fs.mkdirSync(path.dirname(path.resolve(claimsFile)), { recursive: true });
+  fs.writeFileSync(`${claimsFile}.tmp`, JSON.stringify(file, null, 2));
+  fs.renameSync(`${claimsFile}.tmp`, claimsFile);
+};
 const loadReport = () => (fs.existsSync(scoutFile) ? JSON.parse(fs.readFileSync(scoutFile, "utf8")) : { sybil: [], review: [] });
 const vault = process.env.VAULT;
 const publicClient = makePublic();
 const chainId = await publicClient.getChainId();
 requireChain(chainId);
 const walletClient = createWalletClient({ account: privateKeyToAccount(process.env.COURIER_KEY), chain: aevum, transport: transport() });
-const courier = createCourier({ publicClient, walletClient, vault, claims: loadClaims });
+// Signature deadlines are checked by the vault against block time, so the Courier reads its clock
+// from the chain (refreshed every 10 s). On Aevum this matches wall time; it also stays right on a
+// chain whose clock runs ahead or behind (a local chain after a time jump, a lagging node).
+let skew = 0;
+const syncClock = async () => {
+  try { skew = Number((await publicClient.getBlock()).timestamp) - Math.floor(Date.now() / 1000); } catch { /* keep the last value */ }
+};
+await syncClock();
+setInterval(syncClock, 10_000).unref();
+const courier = createCourier({ publicClient, walletClient, vault, claims: loadClaims, now: () => Math.floor(Date.now() / 1000) + skew });
 const ctx = { chainId, vault, campaign: campaignOf({ chainId, vault }) };
 
 const handler = createCourierApp({
   courier,
   loadClaims,
+  saveClaims,
   loadReport,
   appeals: createAppealStore(process.env.APPEALS_FILE ?? "out/appeals.json"),
   reviews: createReviewStore(reviewFilePath()),

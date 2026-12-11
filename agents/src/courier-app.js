@@ -8,6 +8,7 @@ import { syncEligibility } from "./city-sync.js";
 import { matchesRound } from "./courier-core.js";
 import { scoutIndex } from "./scout-state.js";
 import { roundConsistency } from "./round-guard.js";
+import { publishClaims, MAX_ENTRIES } from "./claims-publish.js";
 import { verifyCaseView, verifyMayorView, publicCitySnapshot, publicScoutView, privateCaseView, stripSignatures, createNonceStore } from "./privacy.js";
 
 const EMPTY_REPORT = { sybil: [], review: [] };
@@ -23,9 +24,10 @@ const err = (status, message) => Object.assign(new Error(message), { status });
  * @param {() => Promise<string[]>} d.mayors
  * @param {{chainId:number, vault:string, campaign:string}} d.ctx   what private views are signed for
  * @param {any} d.cityFeed @param {any} d.cityStore
+ * @param {(file: any) => void} [d.saveClaims]  writes the claim list; without it POST /claims is off
  */
 export function createCourierApp(d) {
-  const { courier: c, loadClaims, loadReport, appeals, reviews, mayors, ctx, cityFeed, cityStore, explorer = "" } = d;
+  const { courier: c, loadClaims, loadReport, appeals, reviews, mayors, ctx, cityFeed, cityStore, explorer = "", saveClaims } = d;
   const nonces = d.nonces ?? createNonceStore();
   const limits = { read: 120, write: 10, ...(d.limits ?? {}) }; // per IP per minute
   const hits = d.hits ?? new Map();
@@ -66,11 +68,11 @@ export function createCourierApp(d) {
     res.end(JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
   };
 
-  async function readBody(req) {
+  async function readBody(req, max = 10_000) {
     let body = "";
     for await (const chunk of req) {
       body += chunk;
-      if (body.length > 10_000) throw err(413, "too large");
+      if (body.length > max) throw err(413, "too large");
     }
     try { return JSON.parse(body); } catch { throw err(400, "body must be JSON"); }
   }
@@ -82,6 +84,14 @@ export function createCourierApp(d) {
     if (m === "GET" && p === "/view-context") return json(res, 200, { ...ctx, round: Number((await c.state()).round) });
     if (m === "GET" && p.startsWith("/quote/")) return json(res, 200, await c.quote(p.split("/")[2]));
     if (m === "POST" && p === "/relay") return json(res, 200, await c.relay(await readBody(req)));
+    // Organizer hands over the claim list from the browser. Kept only if it rebuilds to the open round's on-chain root.
+    if (m === "POST" && p === "/claims") {
+      if (!saveClaims) throw err(501, "this Courier does not accept claim lists over HTTP");
+      const body = await readBody(req, MAX_ENTRIES * 120);
+      const file = publishClaims(body.entries, await c.state());
+      saveClaims(file);
+      return json(res, 200, { root: file.root, total: file.total, wallets: Object.keys(file.claims).length });
+    }
 
     if (m === "GET" && (p === "/scout/stats" || p === "/appeals")) {
       const o = await openRound();

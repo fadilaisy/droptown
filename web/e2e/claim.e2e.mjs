@@ -32,7 +32,7 @@ fs.writeFileSync(REPORT, JSON.stringify({
   summary: null,
 }, null, 2));
 
-async function page(browser, { account, chainId = 44005, reject = false }) {
+async function page(browser, { account, chainId = 44005, reject = false, refuseSwitch = false }) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
   await p.exposeFunction("__sign", async (json) => {
@@ -46,7 +46,7 @@ async function page(browser, { account, chainId = 44005, reject = false }) {
       : { ...m, round: big(m.round), deadline: big(m.deadline) };
     return { result: await account.signTypedData({ domain: td.domain, types: td.types, primaryType: td.primaryType, message }) };
   });
-  await p.addInitScript(({ address, chainId }) => {
+  await p.addInitScript(({ address, chainId, refuseSwitch }) => {
     let connected = false;
     window.ethereum = {
       on() {}, removeListener() {},
@@ -59,11 +59,14 @@ async function page(browser, { account, chainId = 44005, reject = false }) {
           if (r.error) { const e = new Error(r.error.message); e.code = r.error.code; throw e; }
           return r.result;
         }
-        if (method === "wallet_switchEthereumChain") { chainId = 44005; return null; }
+        if (method === "wallet_switchEthereumChain") {
+          if (refuseSwitch) { const e = new Error("User rejected the request."); e.code = 4001; throw e; }
+          chainId = 44005; return null;
+        }
         throw new Error("unsupported " + method);
       },
     };
-  }, { address: account.address, chainId });
+  }, { address: account.address, chainId, refuseSwitch });
   await p.goto(`${BASE}/claim`);
   return { p, ctx };
 }
@@ -71,11 +74,19 @@ async function page(browser, { account, chainId = 44005, reject = false }) {
 const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); console.log("ok -", msg); };
 const browser = await chromium.launch();
 try {
-  // Wrong network shows the switch button instead of the CTA
+  // Wrong network: Connect switches to Aevum in the same click; if the person declines, the switch button stays
   {
     const { p, ctx } = await page(browser, { account: user, chainId: 1 });
     await p.getByRole("button", { name: "Connect wallet" }).first().click();
-    ok(await p.getByRole("button", { name: "Switch to Aevum testnet" }).isVisible(), "wrong network -> Switch to Aevum testnet");
+    await p.getByRole("button", { name: "Review claim" }).waitFor();
+    ok(true, "wrong network -> Connect switches to Aevum automatically -> eligible");
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await page(browser, { account: user, chainId: 1, refuseSwitch: true });
+    await p.getByRole("button", { name: "Connect wallet" }).first().click();
+    await p.getByRole("button", { name: "Switch to Aevum testnet" }).waitFor();
+    ok(true, "switch declined -> Switch to Aevum testnet button");
     await ctx.close();
   }
   // Not eligible -> private case view (signed) -> signed appeal -> Mayor overturns -> counter updates

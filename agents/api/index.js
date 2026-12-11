@@ -45,7 +45,9 @@ export default {
       const { vault, campaign } = ctx;
       const ip = (request.headers.get("x-vercel-forwarded-for") ?? "unknown").split(",")[0].trim();
       return await withCampaign(db(), campaign, async ({ bundle, state = {} }) => {
-        const loadClaims = () => bundle.claims;
+        let newClaims; // set by POST /claims after the Courier checked it against the on-chain root
+        const loadClaims = () => newClaims ?? bundle.claims;
+        const saveClaims = (file) => { newClaims = file; };
         const loadReport = () => bundle.scoutReport;
         const courier = createCourier({ publicClient, walletClient, vault, claims: loadClaims, receiptTimeout: 45_000 });
         const appeals = createAppealStore(undefined, state.appeals);
@@ -56,10 +58,11 @@ export default {
         const now = Date.now();
         const hits = new Map((state.hits ?? []).map(([k, ts]) => [k, ts.filter((t) => now - t < 60_000)]).filter(([, ts]) => ts.length));
         if (hits.size >= 2500 && !hits.has(ip + ":r") && !hits.has(ip + ":w")) return { result: error("slow down", 429) };
-        const handler = createCourierApp({ courier, loadClaims, loadReport, appeals, reviews, nonces, hits, ctx, cityFeed, cityStore, mayors: mayorsFor(publicClient, vault), explorer: EXPLORER });
+        const handler = createCourierApp({ courier, loadClaims, saveClaims, loadReport, appeals, reviews, nonces, hits, ctx, cityFeed, cityStore, mayors: mayorsFor(publicClient, vault), explorer: EXPLORER });
         const result = await callCourier(handler, request, ip);
         return {
           result,
+          bundle: newClaims ? { ...bundle, claims: newClaims } : undefined,
           state: { appeals: appeals.all(), reviews: reviews.all(), city: cityStore.snapshot(), feed: cityFeed.checkpoint(), nonces: nonces.entries(), hits: [...hits] },
         };
       });

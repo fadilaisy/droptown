@@ -312,3 +312,7 @@ body:has(.cta-bar) .foot { padding-bottom: calc(var(--cta-h, 64px) + 16px); }
   .cta-bar { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) { .deliveries li { transition: outline-color 0.4s ease; } }
+/* Organizer page form fields */
+.field { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; opacity: 0.9; }
+textarea.field { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; resize: vertical; }
+.field.small { display: inline-block; width: 6em; margin-left: 8px; }

@@ -12,8 +12,10 @@ export async function withCampaign(sql, campaign, fn) {
     await tx`SET LOCAL idle_in_transaction_session_timeout = '115s'`;
     const [record] = await tx`SELECT bundle, state FROM droptown_courier WHERE campaign = ${campaign} FOR UPDATE`;
     if (!record) throw Error("No active campaign data configured");
-    const { result, state } = await fn(record);
+    const { result, state, bundle } = await fn(record);
     if (state) await tx`UPDATE droptown_courier SET state = ${tx.json(state)} WHERE campaign = ${campaign}`;
+    // A new claim list from POST /claims. The Courier only returns one after the on-chain root check.
+    if (bundle) await tx`UPDATE droptown_courier SET bundle = ${tx.json(bundle)} WHERE campaign = ${campaign}`;
     return result;
   });
 }

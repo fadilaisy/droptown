@@ -9,6 +9,10 @@
 
 > Testnet only. Drop City uses only tUSD8 and tQDAY on Aevum testnet 44005. No new token is minted or promised.
 
+## Start an airdrop from MetaMask
+
+Open `/organize`, connect a Mayor wallet, paste `address, amount` lines and press **Start airdrop** (one free signature to fund, two transactions to propose). A second Mayor presses **Approve**. The Courier takes the list only if it matches the on-chain root, and claimers claim gasless on `/claim`. See [docs/DEPLOY_VERCEL.md](docs/DEPLOY_VERCEL.md#4-start-a-round-from-the-browser-no-terminal).
+
 ## How a claim works
 
 ```
