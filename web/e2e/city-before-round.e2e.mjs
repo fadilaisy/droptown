@@ -31,7 +31,10 @@ try {
   await page.getByText("No live round details are available right now.", { exact: true }).waitFor();
   const artwork = page.getByRole("img", { name: /Drop City skyline/ });
   await artwork.waitFor();
-  assert.ok(await artwork.evaluate(img => img.complete && img.naturalWidth > 0));
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.city-map-preview img');
+    return img?.complete && img.naturalWidth > 0;
+  });
   assert.equal(await page.getByTestId("sample-banner").count(), 0);
   assert.equal(await page.getByRole("link", { name: "Check my eligibility" }).getAttribute("href"), "/claim");
   assert.equal(await page.evaluate(() => walletCalls.includes("eth_requestAccounts")), false);
