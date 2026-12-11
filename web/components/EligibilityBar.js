@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { short } from "../lib/aevum";
 
-export default function EligibilityBar({ me, mine, round, onConnect, claimListCurrent = true }) {
+export default function EligibilityBar({ me, mine, round, onConnect, onClaim, claimListCurrent = true }) {
   const bar = useRef(null);
   useEffect(() => {
     const h = bar.current?.offsetHeight ?? 0;
@@ -14,22 +14,22 @@ export default function EligibilityBar({ me, mine, round, onConnect, claimListCu
   let text, action;
   if (!me) {
     text = "See if a wallet can claim this round. No gas needed.";
-    action = <button className="btn primary" onClick={onConnect}>Check my eligibility</button>;
+    action = <button className="btn primary" onClick={onClaim ?? onConnect}>Check my eligibility</button>;
   } else if (!claimListCurrent) {
     text = "This round's list is still being checked against the chain. Try again shortly.";
     action = <button className="btn secondary" onClick={onConnect}>Check again</button>;
   } else if (!mine || mine.status === "not eligible this round") {
     text = `${short(me)} is not on round ${round}'s list.`;
-    action = <a className="btn secondary" href="/claim">See why or ask for a review</a>;
+    action = <a className="btn secondary" href="/claim" onClick={onClaim}>See why or ask for a review</a>;
   } else if (mine.status === "eligible") {
     text = `${short(me)} can claim in round ${round}.`;
-    action = <a className="btn primary" href="/claim">Claim gasless</a>;
+    action = <a className="btn primary" href="/claim" onClick={onClaim}>Claim gasless</a>;
   } else if (mine.status === "claimed") {
     text = `${short(me)} claimed in round ${round}. Your home is lit.`;
     action = null;
   } else {
     text = `${short(me)} is under review for round ${round}.`;
-    action = <a className="btn secondary" href="/claim">Check status</a>;
+    action = <a className="btn secondary" href="/claim" onClick={onClaim}>Check status</a>;
   }
   return (
     <aside className="cta-bar" ref={bar} aria-label="Eligibility" data-testid="eligibility-bar">

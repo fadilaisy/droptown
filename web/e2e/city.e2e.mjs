@@ -55,12 +55,20 @@ try {
   const c0 = snap.totals.claimed;
   const fresh = accounts.slice(0, 19).filter((a) => snap.wallets.find((w) => w.address === a.address.toLowerCase())?.status === "eligible" && a !== accounts[11]).slice(0, 5);
   ok(fresh.length === 5, "five unclaimed wallets to relay for");
+  await p.exposeFunction("__signCityClaim", async json => {
+    const td = JSON.parse(json);
+    delete td.types.EIP712Domain;
+    const m = td.message;
+    return user.signTypedData({ ...td, message: { ...m, round: BigInt(m.round), amount: BigInt(m.amount), deadline: BigInt(m.deadline) } });
+  });
   await p.addInitScript(({ address }) => {
+    window.citySignRequests = 0;
     window.ethereum = {
       on() {}, removeListener() {},
-      async request({ method }) {
+      async request({ method, params }) {
         if (method === "eth_requestAccounts" || method === "eth_accounts") return [address];
         if (method === "eth_chainId") return "0xabe5";
+        if (method === "eth_signTypedData_v4") { window.citySignRequests++; return window.__signCityClaim(params[1]); }
         throw new Error("unsupported " + method);
       },
     };
@@ -96,8 +104,43 @@ try {
   // 4. Your house for the connected wallet.
   const house = p.locator('[data-testid="your-house"]');
   ok(await house.getByText("Can claim").isVisible(), "Your house shows the connected wallet can claim");
-  ok(await house.getByRole("link", { name: "Claim gasless" }).isVisible(), "Claim gasless links to the claim page");
+  ok(await house.getByRole("link", { name: "Claim gasless" }).isVisible(), "Claim gasless is accessible from the city");
   ok(await p.locator('[data-pin="you"]').count() === 1, "your window is marked ⌂ in the city");
+
+  // Claim via the shared city panel against the real local-chain Courier.
+  await house.getByRole("link", { name: "Claim gasless" }).click();
+  const panel = p.getByTestId("claim-drawer");
+  // Inject one transient rate-limit response; retry must use the same
+  // signature and then reach the actual local-chain Courier.
+  let relayAttempts = 0;
+  await p.route("**/relay", async route => {
+    relayAttempts++;
+    if (relayAttempts === 1) return route.fulfill({
+      status: 429, json: { error: "slow down" },
+      headers: { "access-control-allow-origin": "*" }
+    });
+    return route.continue();
+  });
+  await panel.getByRole("button", { name: "Claim with MetaMask" }).click();
+  await panel.getByTestId("state-paused").waitFor();
+  ok(await panel.getByText(/Courier is busy/).isVisible(), "rate-limited claim is retryable");
+  ok(await p.evaluate(() => window.citySignRequests) === 1, "first delivery attempt used one signature");
+  await panel.getByRole("button", { name: "Retry delivery" }).click();
+  try {
+    await panel.getByRole("heading", { name: "Claim confirmed" }).waitFor({ timeout: 20000 });
+  } catch (e) {
+    console.error("Claim panel on failure:", await panel.innerText());
+    throw e;
+  }
+  ok(relayAttempts === 2, "retry sent exactly one additional relay request");
+  ok(new URL(p.url()).pathname === "/city", "claim stays in the city");
+  ok(await p.evaluate(() => window.citySignRequests) === 1, "gasless claim needs exactly one signature");
+  ok(await panel.getByRole("link", { name: /View transaction in explorer/ }).isVisible(), "confirmed claim has a real receipt link");
+  await panel.getByRole("button", { name: "See your home in the city" }).click();
+  await house.getByText(/Your window is lit/).waitFor({ timeout: 15000 });
+  ok(!(await panel.isVisible()), "receipt closes back to the same city");
+  const confirmed = await city();
+  ok(confirmed.wallets.find(w => w.address === user.address.toLowerCase())?.status === "claimed", "city reflects confirmed local-chain state");
 
   // 5. Sample town (rehearsal mode) is clearly labelled.
   await p.goto(`${BASE}/city?sample=1`);
