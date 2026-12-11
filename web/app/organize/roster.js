@@ -8,10 +8,31 @@ const blank={ mayor2:"",mayor3:"",recipients:"" };
 const clip = a => a.slice(0,6)+"…"+a.slice(-4);
 const titles=["Choose a roster","Add a co-approver","Add a backup approver","Add recipients","Review the roster"];
 const stages=["START","APPROVALS","OPTIONAL BACKUP","RECIPIENTS","REVIEW"];
-export default function RosterWizard({ owner, busy, onPrepare, canPrepare, walletAction, walletHint }) {
+export default function RosterWizard({ owner, busy, onPrepare, canPrepare, walletAction, walletHelp }) {
   const [step, setStep]=useState(0), [input,setInput]=useState(blank), [demo,setDemo]=useState(null), [saved,setSaved]=useState(null), [storeTeam,setStoreTeam]=useState(false),[issue,setIssue]=useState("");
   const heading=useRef(null);
   const storage="droptown:team:v1:"+owner.toLowerCase();
+  const rosterKey="droptown:roster:v1:"+owner.toLowerCase();
+  const [restored,setRestored]=useState(false);
+  useEffect(()=>{
+    try {
+      const record=JSON.parse(sessionStorage.getItem(rosterKey)||"null");
+      if (Number.isInteger(record?.step) && record.step>=1 && record.step<=4 &&
+          Object.keys(blank).every(k=>typeof record.input?.[k]==="string")) {
+        setInput(record.input);
+        setStep(record.step);
+        setStoreTeam(record.storeTeam===true);
+      }
+    } catch {}
+    setRestored(true);
+  },[rosterKey]);
+  useEffect(()=>{
+    if (!restored) return;
+    try {
+      if (step===0) sessionStorage.removeItem(rosterKey);
+      else sessionStorage.setItem(rosterKey,JSON.stringify({step,input,storeTeam}));
+    } catch {}
+  },[restored,rosterKey,step,input,storeTeam]);
   useEffect(()=>{
     try {
       const parts=new URLSearchParams(location.hash.slice(1)).get("demo")?.split(",");
@@ -73,9 +94,12 @@ export default function RosterWizard({ owner, busy, onPrepare, canPrepare, walle
       </details>
       <details className={styles.fold}><summary>Recipient allocations</summary><ul>{entries.map(e=><li key={e.address}><code title={e.address}>{clip(e.address)}</code> <span>{formatUnits(BigInt(e.amount),6)} tUSD8</span><details><summary>Full address</summary><code>{e.address}</code></details></li>)}</ul></details>
       <label className={styles.check}><input type="checkbox" checked={storeTeam} onChange={e=>setStoreTeam(e.target.checked)} /> Remember these approvers in this browser</label>
-      {walletHint && <p role="status">{walletHint}</p>}
+      {walletHelp}
       {!canPrepare ? walletAction : <button type="button" disabled={!!busy || !entries.length} onClick={async()=>{
-        if(await onPrepare(input) && storeTeam){try{localStorage.setItem(storage,JSON.stringify({mayor2:input.mayor2,mayor3:input.mayor3}));}catch{}}
+        if(await onPrepare(input)){
+          try{sessionStorage.removeItem(rosterKey);}catch{}
+          if(storeTeam){try{localStorage.setItem(storage,JSON.stringify({mayor2:input.mayor2,mayor3:input.mayor3}));}catch{}}
+        }
       }}>Review round</button>}
       <button type="button" className={styles.secondary} disabled={!!busy} onClick={()=>transition(1)}>Edit roster</button>
     </div> : <form onSubmit={next}>

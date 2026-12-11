@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { CITY_HOME, SAMPLE_CITY_PATH, short } from "../lib/aevum";
 
-export default function TopBar({ active, address, onConnect, sample = false, walletControl = true }) {
+export default function TopBar({ active, address, onConnect, sample = false, walletControl = true, walletPanel, walletBusy = false }) {
   const city = sample ? SAMPLE_CITY_PATH : CITY_HOME;
   return (
-    <header className="topbar">
+    <header className={active === "Organize" ? "topbar organizer-topbar" : "topbar"}>
       <Link className="brand" href={city}>Drop City</Link>
       <nav aria-label="Main navigation" className="main-nav">
         <Link className="nav" href={city} aria-current={active === "City" ? "page" : undefined}>City</Link>
@@ -12,7 +12,17 @@ export default function TopBar({ active, address, onConnect, sample = false, wal
       </nav>
       <div className="spacer" />
       <span className="network">{sample ? "Demo mode" : "● Aevum testnet 44005"}</span>
-      {!sample && walletControl && <button className="wallet" onClick={onConnect}>{address ? short(address) : "Connect wallet"}</button>}
+      {!sample && walletControl && (address && walletPanel ? (
+        <details className="topbar-wallet" onKeyDown={(event) => {
+          if (event.key === "Escape" && event.currentTarget.open) {
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }
+        }}>
+          <summary className="wallet" aria-label={"Wallet options for " + short(address)}>{short(address)}</summary>
+          <div className="topbar-wallet-panel">{walletPanel}</div>
+        </details>
+      ) : <button type="button" className="wallet" onClick={onConnect} disabled={walletBusy}>{address ? short(address) : "Connect wallet"}</button>)}
     </header>
   );
 }

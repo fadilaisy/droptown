@@ -5,6 +5,7 @@ import { COURIER_URL, txUrl, addressUrl } from "../../lib/aevum";
 import { addresses, parseRecipients, walletProvider, connect, switchToAevum, sendDeploy, sendFund, sendProposal, proposal, approve, receipt, proposalId, signOperator, verifyApprovalVault, courierFunded, sendCourierGas } from "../../lib/organizer.mjs";
 import styles from "./organize.module.css";
 import RosterWizard from "./roster";
+import TopBar from "../../components/TopBar";
 
 const empty = { receipts: [], approveHashes: {} };
 const KEY = "droptown:organizer:v1";
@@ -30,6 +31,7 @@ export default function Organizer() {
   const [draft,setDraft]=useState(empty),[issue,setIssue]=useState(""),[busy,setBusy]=useState(""),[notice,setNotice]=useState("");
   const [external,setExternal]=useState(null),[proposalData,setProposalData]=useState(null);
   const lock=useRef(false), wallet=useRef(null);
+  const [manualSwitch,setManualSwitch]=useState(false);
   function save(next) {
     setDraft(next);
     try { localStorage.setItem(KEY,JSON.stringify(next)); } catch {}
@@ -47,10 +49,17 @@ export default function Organizer() {
       const w=getWallet();
       const update=a=>setAccount(a?.[0] || "");
       const network=c=>setChain(Number(c));
-      w.request({method:"eth_accounts"}).then(update).catch(()=>{});
-      w.request({method:"eth_chainId"}).then(network).catch(()=>{});
+      const refresh=()=>{
+        w.request({method:"eth_accounts"}).then(update).catch(()=>{});
+        w.request({method:"eth_chainId"}).then(network).catch(()=>{});
+      };
+      refresh();
+      window.addEventListener("focus",refresh);
       w.on?.("accountsChanged",update); w.on?.("chainChanged",network);
-      return ()=>{w.removeListener?.("accountsChanged",update); w.removeListener?.("chainChanged",network);};
+      return ()=>{
+        window.removeEventListener("focus",refresh);
+        w.removeListener?.("accountsChanged",update); w.removeListener?.("chainChanged",network);
+      };
     } catch {}
   },[]);
   useEffect(()=>{
@@ -127,7 +136,29 @@ export default function Organizer() {
     });
   }
   const join = () => act("Connecting", async()=>{
-    const w=getWallet(); setAccount(await connect(w)); const network=Number(await w.request({method:"eth_chainId"})); setChain(network); if(network!==44005){await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));}
+    const w=getWallet();
+    const connected=await connect(w);
+    setAccount(connected);
+    const network=Number(await w.request({method:"eth_chainId"}));
+    setChain(network);
+    if (mode==="organize" && config && !matches(connected,config.owner)) return;
+    if(network!==44005){await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));}
+  });
+  const chooseWallet=()=>act("Opening MetaMask",async()=>{
+    setManualSwitch(false);
+    const w=getWallet();
+    try {
+      await w.request({method:"wallet_requestPermissions",params:[{eth_accounts:{}}]});
+    } catch(e) {
+      setManualSwitch(true);
+      if(e.code===4001) throw e;
+      setNotice("Open MetaMask to switch wallets, then return to this tab.");
+      return;
+    }
+    const [selected]=await w.request({method:"eth_accounts"});
+    setAccount(selected || "");
+    setChain(Number(await w.request({method:"eth_chainId"})));
+    if (config && !matches(selected,config.owner)) setManualSwitch(true);
   });
   const active = account && chain === 44005;
   const ready = active && config && matches(account, config.owner);
@@ -136,16 +167,31 @@ export default function Organizer() {
   const b=(text,onClick,disabled=false)=> <button type="button" onClick={onClick} disabled={!!busy || disabled}>{text}</button>;
   function approveLink(id) { return "/organize?vault="+draft.vault+"&proposal="+id+"&deployment="+draft.deployHash; }
   const pending=draft.pending && (!external || draft.pending.kind==="external" && draft.pending.id===external.id && matches(draft.pending.vault,external.vault)) ? draft.pending : null;
-  const walletButton=!account ? b("Connect MetaMask",join) : chain!==44005 ? b("Switch to Aevum Testnet",()=>act("Switching networks",async()=>{const w=getWallet();await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));})) : null;
   const isOrganizer=mode==="organize";
+  const wrongOrganizer=isOrganizer && config && account && !matches(account,config.owner) && !draft.published && (draft.approved || draft.round==null || draft.courier==null);
+  const walletHelp=wrongOrganizer && <div role="status">
+    <p>The connected wallet is not the one funding this drop. Choose the organizer wallet in MetaMask.</p>
+    {manualSwitch ? <p>Open MetaMask and select the account ending in <code>{config.owner.slice(-6)}</code>. Then return to this tab. Your roster stays here.</p> :
+      <details className={styles.fold}><summary>Which wallet should I choose?</summary><p>Choose the account ending in <code>{config.owner.slice(-6)}</code>. If MetaMask does not open, switch from the wallet app, then come back.</p></details>}
+  </div>;
+  const walletButton=wrongOrganizer ? b("Switch wallet",chooseWallet) : !account ? b("Connect MetaMask",join) : chain!==44005 ? b("Switch to Aevum Testnet",()=>act("Switching networks",async()=>{const w=getWallet();await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));})) : null;
   const next=!draft.root?"review":!draft.vault&&!draft.courierReady?"gas":!draft.vault?"deploy":!draft.funded?"fund":draft.round==null?"round":draft.courier==null?"courier":!draft.approved?"approval":!draft.published?"publish":"done";
 
-  return <main className={styles.wrap}>
-    <nav><a href={config ? "/city" : "/"}>DropTown</a><span>Aevum testnet · 44005</span></nav>
+  return <>
+    <TopBar active="Organize" address={account} onConnect={join} walletBusy={!!busy} walletPanel={<>
+      <p>Connected wallet</p>
+      <code>{account}</code>
+      <button type="button" className="btn secondary" disabled={!!busy} onClick={event=>{
+        const menu=event.currentTarget.closest("details");
+        if (menu) { menu.open=false; menu.querySelector("summary")?.focus(); }
+        chooseWallet();
+      }}>Switch wallet</button>
+    </>} />
+    <main className={styles.wrap}>
     <header><p>DROP TOWN / ORGANIZER</p><h1>{mode==="approve" ? "Review a drop approval" : "Set up a drop"}</h1>
       <p>Approve each action in MetaMask. DropTown never asks for your private key or recovery phrase.</p></header>
     <section className={styles.card}>
-      <div className={styles.wallet}><strong>{account ? "Connected wallet" : "Wallet not connected"}</strong>{account && <code title={account}>{account.slice(0,6)}…{account.slice(-4)}</code>}{(!isOrganizer || next!=="review") && walletButton}</div>
+      {(!isOrganizer || next!=="review") && account && walletButton && <div className={styles.walletAction}>{walletButton}</div>}
       {issue && <p className={styles.error} role="alert">{issue}</p>}
       {busy && <p role="status">{busy}…</p>}
       {notice && <p role="status">{notice}</p>}
@@ -162,8 +208,8 @@ export default function Organizer() {
       </div>
       : isOrganizer && config && <div>
         <ol className={styles.track} aria-label="Setup stages"><li>Plan</li><li>Vault & funding</li><li>Approvals</li><li>Publish</li></ol>
-        {!ready && account && next!=="review" && next!=="approval" && next!=="done" && <p>Switch MetaMask to the organizer wallet ending <code>{config.owner.slice(-6)}</code>.</p>}
-        {next==="review" ? <RosterWizard owner={config.owner} busy={busy} onPrepare={dryPrepare} canPrepare={ready} walletAction={walletButton} walletHint={account && chain===44005 && !ready ? "Switch MetaMask to the organizer wallet ending "+config.owner.slice(-6)+" to continue." : ""}/> : <>
+        {next!=="review" && walletHelp}
+        {next==="review" ? <RosterWizard key={config.owner} owner={config.owner} busy={busy} onPrepare={dryPrepare} canPrepare={ready} walletAction={walletButton} walletHelp={walletHelp}/> : <>
           <p className={styles.summary}><strong>{amount(draft.total)}</strong><span>{draft.entries.length} {draft.entries.length===1 ? "recipient" : "recipients"} · 7-day claim window</span></p>
           {draft.vault && <details className={styles.fold}><summary>Vault details</summary><a target="_blank" rel="noreferrer" href={addressUrl(draft.vault)}><code>{draft.vault}</code></a></details>}
           {next==="gas" && <><h2>Fund the Courier’s testnet gas</h2><p>This is a one-time 0.01 tQDAY transfer to the hosted service wallet. Courier uses this gas so claimers don’t have to pay.</p>
@@ -185,5 +231,6 @@ export default function Organizer() {
       </div>}
       {draft.receipts.length>0 && <details><summary>Confirmed transactions</summary><ul>{draft.receipts.map(x=><li key={x.hash}><a href={txUrl(x.hash)} target="_blank" rel="noreferrer">{x.title}</a></li>)}</ul></details>}
     </section>
-  </main>;
+    </main>
+  </>;
 }

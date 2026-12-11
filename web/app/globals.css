@@ -43,6 +43,25 @@ button { font: inherit; }
 .network { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
 .wallet { background: var(--surface-muted); border: 1px solid var(--route); border-radius: var(--radius-btn); padding: 8px 14px; font-size: 14px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
 
+.organizer-topbar { overflow: visible; }
+.organizer-topbar .wallet { min-height: 44px; }
+.organizer-topbar .wallet:focus-visible,
+.organizer-topbar .topbar-wallet-panel button:focus-visible { outline: 2px solid var(--route); outline-offset: 3px; }
+.topbar-wallet { position: relative; flex: 0 0 auto; }
+.topbar-wallet summary { display: flex; align-items: center; list-style: none; }
+.topbar-wallet summary::-webkit-details-marker { display: none; }
+.topbar-wallet-panel { position: absolute; z-index: 2; right: 0; top: calc(100% + 8px); width: min(280px, calc(100vw - 32px)); padding: 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-btn); }
+.topbar-wallet-panel p { margin: 0 0 6px; color: var(--ink-3); font-size: 13px; }
+.topbar-wallet-panel code { display: block; margin-bottom: 12px; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .topbar.organizer-topbar { overflow: visible; } }
+@media (max-width: 560px) {
+  .topbar.organizer-topbar { display: grid; grid-template-columns: 1fr auto; height: auto; gap: 8px 12px; }
+  .organizer-topbar .spacer { display: none; }
+  .organizer-topbar .main-nav { grid-row: 2; grid-column: 1; }
+  .organizer-topbar .network { grid-row: 2; grid-column: 2; justify-self: end; font-size: 12px; }
+  .organizer-topbar .topbar-wallet, .organizer-topbar > button.wallet { grid-row: 1; grid-column: 2; justify-self: end; }
+}
+
 .body { padding: 24px 32px; display: flex; flex-direction: column; gap: 24px; }
 .h1 { font-family: var(--font-display); font-weight: 700; font-size: 30px; color: var(--ink); margin: 0; }
 .lede { font-size: 15px; color: var(--ink-4); margin: 4px 0 0; }

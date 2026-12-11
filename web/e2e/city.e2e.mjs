@@ -47,7 +47,7 @@ const eligibleTotal = snap.totals.eligible;
 ok(eligibleTotal >= 20, `/city sees the claim list (got ${eligibleTotal} eligible)`);
 ok(!("flagged" in snap.totals), "public totals do not count or label restricted wallets");
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {});
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();

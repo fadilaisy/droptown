@@ -32,7 +32,7 @@ fs.writeFileSync(REPORT, JSON.stringify({
   summary: null,
 }, null, 2));
 
-async function page(browser, { account, chainId = 44005, reject = false }) {
+async function page(browser, { account, chainId = 44005, reject = false, rejectFirstSwitch = false }) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
   await p.exposeFunction("__sign", async (json) => {
@@ -46,8 +46,10 @@ async function page(browser, { account, chainId = 44005, reject = false }) {
       : { ...m, round: big(m.round), deadline: big(m.deadline) };
     return { result: await account.signTypedData({ domain: td.domain, types: td.types, primaryType: td.primaryType, message }) };
   });
-  await p.addInitScript(({ address, chainId }) => {
+  await p.addInitScript(({ address, chainId, rejectFirstSwitch }) => {
     let connected = false;
+    window.switchRequests = [];
+    window.signRequests = 0;
     window.ethereum = {
       on() {}, removeListener() {},
       async request({ method, params }) {
@@ -55,27 +57,53 @@ async function page(browser, { account, chainId = 44005, reject = false }) {
         if (method === "eth_accounts") return connected ? [address] : [];
         if (method === "eth_chainId") return "0x" + chainId.toString(16);
         if (method === "eth_signTypedData_v4") {
+          window.signRequests++;
           const r = await window.__sign(params[1]);
           if (r.error) { const e = new Error(r.error.message); e.code = r.error.code; throw e; }
           return r.result;
         }
-        if (method === "wallet_switchEthereumChain") { chainId = 44005; return null; }
+        if (method === "wallet_switchEthereumChain") {
+          window.switchRequests.push(params[0].chainId);
+          if (rejectFirstSwitch && window.switchRequests.length === 1) {
+            throw Object.assign(new Error("User rejected the network switch."), { code: 4001 });
+          }
+          chainId = Number(params[0].chainId);
+          return null;
+        }
         throw new Error("unsupported " + method);
       },
     };
-  }, { address: account.address, chainId });
+  }, { address: account.address, chainId, rejectFirstSwitch });
   await p.goto(`${BASE}/claim`);
   return { p, ctx };
 }
 
 const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); console.log("ok -", msg); };
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {});
 try {
-  // Wrong network shows the switch button instead of the CTA
+  // Connect requests the Aevum switch and checks eligibility without signing.
   {
     const { p, ctx } = await page(browser, { account: user, chainId: 1 });
     await p.getByRole("button", { name: "Connect wallet" }).first().click();
-    ok(await p.getByRole("button", { name: "Switch to Aevum testnet" }).isVisible(), "wrong network -> Switch to Aevum testnet");
+    await p.getByRole("button", { name: "Claim with MetaMask", exact: true }).waitFor();
+    const { switches, signs } = await p.evaluate(() => ({ switches: window.switchRequests, signs: window.signRequests }));
+    ok(switches.length === 1 && Number(switches[0]) === 44005 && signs === 0,
+      "Connect prompts for Aevum exactly once; no claim signature requested");
+    await ctx.close();
+  }
+  // Declining the network prompt leaves a manual retry, not an enabled claim.
+  {
+    const { p, ctx } = await page(browser, { account: user, chainId: 1, rejectFirstSwitch: true });
+    await p.getByRole("button", { name: "Connect wallet" }).first().click();
+    const retry = p.getByRole("button", { name: "Switch to Aevum testnet", exact: true });
+    await retry.waitFor();
+    ok(await p.getByRole("button", { name: "Claim with MetaMask", exact: true }).count() === 0,
+      "declined switch blocks claim until retry");
+    await retry.click();
+    await p.getByRole("button", { name: "Claim with MetaMask", exact: true }).waitFor();
+    const { switches, signs } = await p.evaluate(() => ({ switches: window.switchRequests, signs: window.signRequests }));
+    ok(switches.length === 2 && switches.every(chain => Number(chain) === 44005) && signs === 0,
+      "manual retry switches to Aevum without signing");
     await ctx.close();
   }
   // Not eligible -> private case view (signed) -> signed appeal -> Mayor overturns -> counter updates
