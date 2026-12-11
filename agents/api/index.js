@@ -23,16 +23,32 @@ function courierSigner() {
   if (!/^(?:0x)?[0-9a-f]{64}$/i.test(key)) throw Error("A dedicated testnet Courier signer is required.");
   return privateKeyToAccount("0x" + key.replace(/^0x/i, ""));
 }
+class CourierStartupError extends Error {
+  constructor(stage, status = 503) {
+    super(stage);
+    this.stage = stage;
+    this.status = status;
+  }
+}
+async function startupStep(stage, fn) {
+  try { return await fn(); }
+  catch { throw new CourierStartupError(stage); }
+}
 let runtime;
 async function initialize() {
-  const registered = process.env.VAULT ? null : await currentWalletLaunch();
-  const vault = getAddress(process.env.VAULT ?? registered?.vault);
-  const block = process.env.VAULT_FROM_BLOCK ?? registered?.deploy_block; if (!/^[1-9][0-9]*$/.test(block ?? "")) throw Error("VAULT_FROM_BLOCK required");
+  const registered = process.env.VAULT ? null : await startupStep("campaign-registration", currentWalletLaunch);
+  if (!process.env.VAULT && !registered) throw new CourierStartupError("no-published-round", 409);
+  const vault = await startupStep("vault-address", () => getAddress(process.env.VAULT ?? registered?.vault));
+  const block = process.env.VAULT_FROM_BLOCK ?? registered?.deploy_block;
+  if (!/^[1-9][0-9]*$/.test(block ?? "")) throw new CourierStartupError("vault-deployment-block");
   const fromBlock = BigInt(block);
   const publicClient = makePublic();
-  const chainId = await publicClient.getChainId();
-  requireChain(chainId);
-  const walletClient = createWalletClient({ account: courierSigner(), chain: aevum, transport: transport() });
+  const chainId = await startupStep("aevum-rpc", async () => {
+    const id = await publicClient.getChainId();
+    requireChain(id);
+    return id;
+  });
+  const walletClient = await startupStep("courier-signer", () => createWalletClient({ account: courierSigner(), chain: aevum, transport: transport() }));
   const ctx = { chainId, vault, campaign: campaignOf({ chainId, vault }) };
   return { ctx, publicClient, walletClient, fromBlock };
 }
@@ -84,7 +100,11 @@ export default {
           state: { appeals: appeals.all(), reviews: reviews.all(), city: cityStore.snapshot(), feed: cityFeed.checkpoint(), nonces: nonces.entries(), hits: [...hits] },
         };
       });
-    } catch {
+    } catch (e) {
+      const stage = e instanceof CourierStartupError ? e.stage : "campaign-storage-or-handler";
+      // Log only fixed stage names: error objects may contain database URLs or RPC credentials.
+      console.warn("[courier] request failed at", stage);
+      if (stage === "no-published-round") return error("No published round. Complete organizer setup and sign Publish before claiming.", 409);
       return error("Live Courier temporarily unavailable", 503);
     }
   },
