@@ -5,6 +5,7 @@
 // /city?sample=1 shows a sample town with a visible "Sample data" banner, for rehearsal without a chain.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Image from "next/image";
 import TopBar from "../../components/TopBar";
 import CityCanvas from "../../components/CityCanvas";
 import { short, tusd8, txUrl, addressUrl, wib, LIVE_ONLY, SAMPLE_CITY_PATH } from "../../lib/aevum";
@@ -132,10 +133,23 @@ function CityScreen({ sample }) {
       <>
         <TopBar active="City" address={me} onConnect={onConnect} sample={sample} />
         <main className="body">
-          <p className="text" role="status">{err ? "The live city is unavailable. Try again when the Courier is back online." : "Loading the city…"}</p>
           {walletError && <p className="error" role="alert">{walletError}</p>}
-          {err && LIVE_ONLY && <a className="btn secondary" href="/organize" style={{ alignSelf: "flex-start" }}>Set up a drop (organizers)</a>}
-          {err && !LIVE_ONLY && <a className="btn secondary" style={{ alignSelf: "flex-start" }} href={SAMPLE_CITY_PATH}>Open the sample town</a>}
+          <section className="city-before-round" aria-label="City map and round status">
+            <figure className="city-map-preview">
+              <Image src="/city-art.svg" alt="Drop City skyline and towers, seen from above" width={976} height={560} unoptimized loading="eager" />
+              <figcaption>City map</figcaption>
+            </figure>
+            <div className="card city-round-status">
+              <h1 className="h1">Drop City</h1>
+              <p role="status">{err ? "No live round details are available right now." : "Checking for a live round..."}</p>
+              <p className="lede">When a round opens, the map shows deliveries as they reach recipients.</p>
+              <div className="btns">
+                <a className="btn primary" href="/claim">Check my eligibility</a>
+                <a className="btn secondary" href="/organize">Set up a drop</a>
+              </div>
+              {err && !LIVE_ONLY && <a className="nav" href={SAMPLE_CITY_PATH}>Open the sample town</a>}
+            </div>
+          </section>
         </main>
       </>
     );

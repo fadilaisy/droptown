@@ -3,12 +3,13 @@ import { CITY_HOME, SAMPLE_CITY_PATH, short } from "../lib/aevum";
 
 export default function TopBar({ active, address, onConnect, sample = false, walletControl = true, walletPanel, walletBusy = false }) {
   const city = sample ? SAMPLE_CITY_PATH : CITY_HOME;
+  const keepSetup = active === "Organize" ? { target: "_blank", rel: "noopener noreferrer" } : {};
   return (
     <header className={active === "Organize" ? "topbar organizer-topbar" : "topbar"}>
-      <Link className="brand" href={city}>Drop City</Link>
+      <Link className="brand" href={city} {...keepSetup}>Drop City</Link>
       <nav aria-label="Main navigation" className="main-nav">
-        <Link className="nav" href={city} aria-current={active === "City" ? "page" : undefined}>City</Link>
-        {!sample && <Link className="nav" href="/claim" aria-current={active === "Claim" ? "page" : undefined}>Claim</Link>}
+        <Link className="nav" href={city} {...keepSetup} aria-current={active === "City" ? "page" : undefined}>City</Link>
+        {!sample && <Link className="nav" href="/claim" {...keepSetup} aria-current={active === "Claim" ? "page" : undefined}>Claim</Link>}
       </nav>
       <div className="spacer" />
       <span className="network">{sample ? "Demo mode" : "● Aevum testnet 44005"}</span>

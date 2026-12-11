@@ -111,6 +111,13 @@ button { font: inherit; }
 /* ---------- City screen (Figma page "6 · City screen", frame 38:190) ---------- */
 .banner { margin: 12px 32px 0; padding: 10px 14px; border-radius: var(--radius-btn); border: 1px solid var(--citizen); background: rgba(230,159,0,.08); color: var(--ink); font-size: 13px; }
 .banner.warn { border-color: var(--sybil); background: rgba(213,94,0,.1); }
+.city-before-round { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px 20px; align-items: start; }
+.city-map-preview { position: relative; overflow: hidden; margin: 0; background: var(--deep); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.city-map-preview img { display: block; width: 100%; height: auto; }
+.city-map-preview figcaption { position: absolute; top: 12px; left: 12px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: 13px; }
+.city-round-status p { margin: 0; }
+@media(max-width:900px) { .city-before-round { grid-template-columns: minmax(0, 1fr); } }
+
 .city-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(292px, 360px); grid-template-rows: auto 1fr auto; grid-template-areas: "map status" "map tower" "extra extra"; gap: 16px 20px; padding: 24px 32px; align-items: start; }
 .city-main { grid-area: map; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .city-status { grid-area: status; display: grid; gap: 12px; min-width: 0; }
