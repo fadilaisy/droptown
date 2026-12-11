@@ -4,7 +4,7 @@ import {availability,historyFor,formatReward} from "../lib/rewards.mjs";
 import {short,txUrl,wib} from "../lib/aevum";
 import {receiptCSV} from "../lib/districts.mjs";
 const labels={available:"Available to claim",claimed:"Delivered this round",closed:"Claim window closed",paused:"Delivery temporarily unavailable",unknown:"Checking current availability",review:"Eligibility under review","not-listed":"No reward on this round's list"};
-export default function RewardInbox({city,me,mine,stale,onClaim}) {
+export default function RewardInbox({city,me,mine,stale,onClaim,claimBlocked=false}) {
   const [watch,setWatch]=useState(null),[notice,setNotice]=useState(""),[now,setNow]=useState(()=>Math.floor(Date.now()/1000));
   const key=me&&city.vault?"dropcity:reward-watch:"+city.vault.toLowerCase()+":"+me.toLowerCase():null;
   const state=availability(city,mine,now,stale),h=historyFor(city,me);
@@ -24,12 +24,12 @@ export default function RewardInbox({city,me,mine,stale,onClaim}) {
       else{const next={key,round:Number(city.round),available:state==="available"};localStorage.setItem(key,JSON.stringify(next));setWatch(next)}
     }catch{setNotice("Browser storage is unavailable. Watch settings could not be saved.")}
   }
-  if(!me)return <section className="ccard reward-inbox" id="my-rewards" data-testid="reward-inbox" aria-label="My rewards"><h2 className="h2">Your reward inbox</h2><p className="text">Connect your wallet to see current rewards and confirmed claim history. Checking is free.</p><a className="btn primary" href="/claim" onClick={onClaim}>Open my inbox</a></section>;
+  if(!me)return <section className="ccard reward-inbox" id="my-rewards" data-testid="reward-inbox" aria-label="My rewards"><h2 className="h2">Your reward inbox</h2>{claimBlocked ? <p className="text">Check back when live claims are available.</p> : <><p className="text">Connect your wallet to see current rewards and confirmed claim history. Checking is free.</p><a className="btn primary" href="/claim" onClick={onClaim}>Open my inbox</a></>}</section>;
   return <section className="ccard reward-inbox" id="my-rewards" data-testid="reward-inbox" aria-label="My rewards">
     <h2 className="h2">Your reward inbox</h2><p className="hint">{short(me)} · Current vault</p>
     <div className="reward-section" data-testid="reward-current"><span className="tag">Round {city.round}</span><h3 className="h2">{labels[state]}</h3>
       {state==="available"&&<><p className="claim-amount">{formatReward(mine.amount)} <span>tUSD8</span></p><p className="text">One signature. You pay 0 tQDAY.</p><a className="btn primary" href="/claim" onClick={onClaim}>Open claim</a></>}
-      {["paused","unknown","review","not-listed"].includes(state)&&<a className="btn secondary" href="/claim" onClick={onClaim}>Check eligibility or delivery status</a>}
+      {!claimBlocked&&["paused","unknown","review","not-listed"].includes(state)&&<a className="btn secondary" href="/claim" onClick={onClaim}>Check eligibility or delivery status</a>}
       {Number(city.roundDeadline)>0&&<p className="hint">Claim deadline: {wib(city.roundDeadline)}</p>}
     </div>
     <div className="reward-section"><h3 className="h2">Your home &amp; claim history</h3>

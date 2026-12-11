@@ -6,9 +6,20 @@ const owner = "0x0000000000000000000000000000000000000001";
 const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {});
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  let unavailable = false;
+  const noWalletActions = async () => {
+    assert.equal(await page.getByRole("link", { name: "Claim", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Check my eligibility" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Connect wallet" }).count(), 0);
+    assert.equal(await page.evaluate(() => walletCalls.includes("eth_requestAccounts")), false);
+  };
   await page.route("**/city", async route => {
     if (route.request().isNavigationRequest()) return route.continue();
-    return route.fulfill({ status: 503, json: { error: "No round available" }, headers: { "access-control-allow-origin": "*" } });
+    return route.fulfill({
+      status: unavailable ? 503 : 409,
+      json: unavailable ? { error: "Courier unavailable" } : { error: "No round", code: "NO_PUBLISHED_ROUND" },
+      headers: { "access-control-allow-origin": "*" },
+    });
   });
   await page.route("**/city/evolution", route => route.fulfill({ status: 503, json: { error: "No round available" }, headers: { "access-control-allow-origin": "*" } }));
   await page.route("**/organizer/config", route => route.fulfill({ json: { owner, courier: "0x0000000000000000000000000000000000000003", chainId: 44005 }, headers: { "access-control-allow-origin": "*" } }));
@@ -28,7 +39,12 @@ try {
   }, { owner });
   await page.goto(base);
   await page.waitForURL("**/city");
+  await page.getByText("No round has been published yet.", { exact: true }).waitFor();
+  await noWalletActions();
+  unavailable = true;
+  await page.getByRole("button", { name: "Refresh live status" }).click();
   await page.getByText("No live round details are available right now.", { exact: true }).waitFor();
+  await noWalletActions();
   const artwork = page.getByRole("img", { name: /Drop City skyline/ });
   await artwork.waitFor();
   await page.waitForFunction(() => {
@@ -36,8 +52,6 @@ try {
     return img?.complete && img.naturalWidth > 0;
   });
   assert.equal(await page.getByTestId("sample-banner").count(), 0);
-  assert.equal(await page.getByRole("link", { name: "Check my eligibility" }).getAttribute("href"), "/claim");
-  assert.equal(await page.evaluate(() => walletCalls.includes("eth_requestAccounts")), false);
   assert.ok(await page.getByRole("button",{name:"Refresh live status"}).isVisible());
   assert.ok(await page.getByRole("link",{name:"Explore districts"}).isVisible());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

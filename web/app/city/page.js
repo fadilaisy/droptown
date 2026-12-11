@@ -92,12 +92,19 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
         const c = await fetchCity();
         if (!stop) {
           if (expectedVault && c.vault?.toLowerCase() !== expectedVault.toLowerCase()) {
-            setCity(null); setScopeMismatch(true); setErr("Requested campaign is not active."); return;
+            setCity(null); setScopeMismatch(true); setNoRound(false); setErr("Requested campaign is not active.");
+          } else {
+            setCity(c); setErr(""); setNoRound(false); setScopeMismatch(false);
           }
-          setCity(c); setErr(""); setNoRound(false); setScopeMismatch(false);
         }
       } catch (e) {
-        if (!stop) { setErr(e.message); setNoRound(e.code === "NO_PUBLISHED_ROUND"); }
+        if (!stop) {
+          const unpublished = e.code === "NO_PUBLISHED_ROUND";
+          setErr(e.message);
+          setNoRound(unpublished);
+          setScopeMismatch(false);
+          if (unpublished) setCity(null);
+        }
       }
       if (!stop) timer = setTimeout(tick, POLL_MS);
     };
@@ -142,7 +149,7 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
   if (!city) {
     return (
       <>
-        <TopBar active="City" address={me} onConnect={onConnect} onClaim={scopeMismatch || expectedVault ? undefined : onClaim} sample={sample} hideClaim={!!expectedVault} />
+        <TopBar active="City" sample={sample} hideClaim walletControl={false} />
         <main className="body">
           {walletError && <p className="error" role="alert">{walletError}</p>}
           <section className="city-before-round" aria-label="City map and round status">
@@ -155,7 +162,6 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
               <p role="status">{scopeMismatch ? "This campaign is not available on the current service." : noRound ? "No round has been published yet." : err ? "No live round details are available right now." : "Checking for a live round..."}</p>
               <p className="lede">{scopeMismatch ? "Return to verified districts to choose a published campaign. No claim will be submitted for a different vault." : err && !noRound ? "Live data is temporarily unavailable. No payment is shown as confirmed." : "When a round opens, the map shows deliveries as they reach recipients."}</p>
               <div className="btns">
-                {!expectedVault && <a className="btn primary" href="/claim" onClick={onClaim}>Check my eligibility</a>}
                 <a className="btn secondary" href="/organize">Set up a drop</a>
                 {err && <button type="button" className="btn secondary" onClick={onRefresh}>Refresh live status</button>}
                 <a className="nav" href="/districts">Explore districts</a>
@@ -168,6 +174,7 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
     );
   }
 
+  const claimBlocked = !sample && (Boolean(err) || city.claimListCurrent === false);
   const rewardState = availability(city, mine, undefined, Boolean(err));
   const t = city.totals;
   const cap = BigInt(city.courier.cap || 0), spent = BigInt(city.courier.spent || 0);
@@ -205,7 +212,7 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
 
   return (
     <>
-      <TopBar active="City" address={me} onConnect={onConnect} onClaim={onClaim} sample={sample} />
+      <TopBar active="City" address={me} onConnect={onConnect} onClaim={onClaim} sample={sample} hideClaim={claimBlocked} walletControl={!claimBlocked} />
       {city.sample && (
         <div className="banner" role="note" data-testid="sample-banner">
           Sample data · Simulation only. No wallet or on-chain transactions.
@@ -233,7 +240,9 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
           </section>}
           {!sample && <section className="ccard" aria-label="Your house" data-testid="your-house">
             <h1 className="h2">{me ? `Your house · ${short(me)}` : "Your house"}</h1>
-            {!me ? (
+            {claimBlocked ? (
+              <p className="text">{err ? "Live claims are temporarily unavailable. Refresh to check again." : "The recipient list is still being verified. Check back shortly."}</p>
+            ) : !me ? (
               <>
                 <p className="text">Connect a wallet to find your window in the city. Check eligibility for free, sign once if eligible, and watch the Courier deliver.</p>
                 <button className="btn primary" onClick={onConnect}>Connect wallet</button>
@@ -321,7 +330,7 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
         )}
 
         <section className="city-extra" aria-label="Round details">
-          {!sample && <RewardInbox city={city} me={me} mine={mine} stale={Boolean(err)} onClaim={onClaim} />}
+          {!sample && <RewardInbox city={city} me={me} mine={mine} stale={Boolean(err)} onClaim={onClaim} claimBlocked={claimBlocked} />}
           {sample && <h2 className="h2 round-details-title">Sample round totals</h2>}
           <div className="stats">
             <Stat label={`WALLETS IN ROUND ${city.round}`} value={t.wallets} detail={`${t.citizens} are citizens ★`} />
@@ -371,7 +380,7 @@ function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault })
           </section>
         </section>
       </main>
-      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} onClaim={onClaim} claimListCurrent={city.claimListCurrent !== false && !err} availability={rewardState} />}
+      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} onClaim={onClaim} claimListCurrent={!claimBlocked} onRefresh={onRefresh} stale={Boolean(err)} availability={rewardState} />}
       <footer className="foot">
         Only tUSD8 on QDay Aevum testnet (chain 44005). Citizen ★ is list status for the next round, not a token.
         {city.vault && !city.sample && <> Vault <a href={addressUrl(city.vault)} target="_blank" rel="noreferrer">{short(city.vault)} ↗</a></>}

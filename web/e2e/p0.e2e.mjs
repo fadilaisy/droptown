@@ -98,7 +98,7 @@ const wallet = (address) => `
     on() {}, removeListener() {},
   };`;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {});
 try {
   // 1. Disconnected, desktop: city visible, growth from recorded events, neutral words, CTA.
   let ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -120,6 +120,19 @@ try {
   ok(await p.locator("#roads [data-pod]").count() === 0, "Courier never animates on ground roads");
   await replayPath.waitFor({ state: "detached", timeout: 6000 });
   await p.screenshot({ path: `${SHOTS}/p0-1-city-round1.png` });
+  // If a previously live snapshot becomes stale, keep receipts visible without asking for a wallet.
+  const cityRequest = `http://localhost:${PORT}/city`;
+  const outage = route => route.fulfill({ status: 503, json: { error: "Courier unavailable" },
+    headers: { "access-control-allow-origin": "*" } });
+  await p.route(cityRequest, outage);
+  await p.getByRole("alert").filter({ hasText: "Showing the last city snapshot" }).waitFor();
+  ok(await p.getByTestId("delivery").count() === 2, "an outage keeps confirmed receipts visible");
+  ok(await p.getByRole("button", { name: "Connect wallet" }).count() === 0, "an outage hides wallet prompts");
+  ok(await p.getByRole("link", { name: "Claim", exact: true }).count() === 0, "an outage hides the claim entry");
+  await p.unroute(cityRequest, outage);
+  await p.getByRole("button", { name: "Refresh live status" }).click();
+  await p.getByRole("button", { name: "Check my eligibility" }).waitFor();
+  ok(true, "refresh restores the live claim entry after Courier recovers");
   await ctx.close();
 
   // 2. Connected as A: note A's window, move to round 2, A keeps the same window; D gets a new home.
