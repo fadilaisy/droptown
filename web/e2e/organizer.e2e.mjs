@@ -46,24 +46,31 @@ try {
     return route.fulfill({json:{jsonrpc:"2.0",id:x.id,result},headers:{"access-control-allow-origin":"*"}});
   });
   const demoMode=process.env.DEMO_ROSTER==="1";
-  await page.goto(home+"/organize"+(demoMode ? "#demo="+[second,third,recipient,"0.1"].join(",") : ""));
+  const withBackup=process.env.BACKUP_APPROVER==="1";
+  const preset=[second,...(withBackup ? [third] : []),recipient,"0.1"].join(",");
+  await page.goto(home+"/organize"+(demoMode ? "#demo="+preset : ""));
   await page.getByRole("heading",{name:"Set up a drop"}).waitFor();
   assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="eth_requestAccounts").length),0);
   if(demoMode) {
     await page.getByRole("button",{name:"Load demo round"}).click();
     assert.equal(await page.locator("textarea").count(),0);
     assert.equal(await page.getByText(second,{exact:true}).isVisible(),false);
-    assert.equal(await page.getByText("1 recipient · two Mayor approvals required",{exact:true}).isVisible(),true);
+    assert.equal(await page.getByText("1 recipient · you and one co-approver sign",{exact:true}).isVisible(),true);
   } else {
   await page.getByRole("button",{name:"Set up manually"}).click();
-  assert.equal(await page.getByLabel("Mayor C’s public address").count(),0);
-  await page.getByLabel("Mayor B’s public address").fill(second);
+  assert.equal(await page.getByLabel("Backup approver’s public address").count(),0);
+  await page.getByLabel("Co-approver’s public address").fill(owner);
   await page.getByRole("button",{name:"Continue",exact:true}).click();
-  await page.getByLabel("Mayor C’s public address").fill(third);
+  await page.getByRole("alert").filter({hasText:/different wallet/i}).waitFor();
+  await page.getByLabel("Co-approver’s public address").fill(second);
+  if(withBackup){
+    await page.getByRole("button",{name:"Add backup approver (optional)",exact:true}).click();
+    await page.getByLabel("Backup approver’s public address").fill(third);
+  }
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   await page.getByLabel("Approved recipients and amounts").fill(recipient+", 0.1");
   await page.getByRole("button",{name:"Continue",exact:true}).click();
-  assert.equal(await page.getByLabel("Mayor B’s public address").count(),0);
+  assert.equal(await page.getByLabel("Co-approver’s public address").count(),0);
   }
   await page.getByRole("button",{name:"Connect MetaMask"}).click();
   await page.getByRole("button",{name:"Review round"}).click();
@@ -73,6 +80,9 @@ try {
   assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="eth_sendTransaction").length),0);
   await deploy.click();
   await page.getByRole("alert").filter({hasText:/declined/i}).waitFor();
+  const data=await page.evaluate(()=>walletCalls.find(x=>x.method==="eth_sendTransaction").params[0].data);
+  assert.equal(data.slice(-128,-64),second.slice(2).padStart(64,"0"));
+  assert.equal(data.slice(-64),withBackup ? third.slice(2).padStart(64,"0") : "0".repeat(64));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("droptown:organizer:v1")).pending),undefined);
   await page.evaluate(()=>switchTestAccount());
   await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(x=>x.textContent==="Deploy vault in MetaMask"&&x.disabled));

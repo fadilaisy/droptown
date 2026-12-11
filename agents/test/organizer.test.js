@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
 import { claimBundle, organizerRoute, publishMessage } from "../src/organizer.js";
 import { vaultAbi } from "../src/vault.js";
-import { encodeAbiParameters, decodeAbiParameters } from "viem";
+import { encodeAbiParameters, decodeAbiParameters, zeroAddress } from "viem";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-import { bytecode } from "../src/organizer-bytecode.js";
+import { bytecode, legacyBytecode } from "../src/organizer-bytecode.js";
 const clientArtifact = require("../../web/lib/organizer-vault.json");
 const signer = privateKeyToAccount("0x" + "11".repeat(32));
 const another = privateKeyToAccount("0x" + "22".repeat(32));
@@ -44,10 +44,13 @@ describe("organizer first-round setup",()=>{
   });
   it("uses the same exact deployable contract in browser and Courier checks",()=>{
     expect(clientArtifact.bytecode).toBe(bytecode);
+    expect(clientArtifact.legacyBytecode).toBe(legacyBytecode);
+    expect(bytecode).not.toBe(legacyBytecode);
     expect(clientArtifact.abi).toEqual(vaultAbi);
     const ctor=vaultAbi.find(x=>x.type==="constructor");
     const args=[another.address,signer.address,[signer.address,another.address,third.address]];
-    expect(decodeAbiParameters(ctor.inputs,encodeAbiParameters(ctor.inputs,args))).toEqual(args);
+    const pair=[another.address,signer.address,[signer.address,another.address,zeroAddress]];
+    for (const config of [args,pair]) expect(decodeAbiParameters(ctor.inputs,encodeAbiParameters(ctor.inputs,config))).toEqual(config);
   });
 });
 

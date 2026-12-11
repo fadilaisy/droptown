@@ -31,7 +31,38 @@ contract AirdropVaultTest is Base {
         new AirdropVault(token, treasury, [m0, address(0), m2]);
     }
 
-    // ------------------------------------------------------------- Mayor 2/3
+    function test_TwoWalletsWithoutBackupStillRequireTwoApprovals() public {
+        AirdropVault pair = new AirdropVault(token, treasury, [m0, m1, address(0)]);
+        mock.mint(address(pair), total);
+
+        vm.prank(m0);
+        uint256 id = pair.proposeRound(root, total, deadline);
+        assertEq(pair.currentRound(), 0);
+
+        vm.expectRevert(AirdropVault.AlreadyApproved.selector);
+        vm.prank(m0);
+        pair.approve(id);
+        vm.expectRevert(AirdropVault.NotMayor.selector);
+        vm.prank(address(0));
+        pair.approve(id);
+        vm.expectRevert(AirdropVault.NotMayor.selector);
+        vm.prank(m2);
+        pair.approve(id);
+
+        vm.prank(m1);
+        pair.approve(id);
+        assertEq(pair.currentRound(), 1);
+    }
+
+    function test_BackupCanApproveWhenConfigured() public {
+        vm.prank(m0);
+        uint256 id = vault.proposeRound(root, total, deadline);
+        vm.prank(m2);
+        vault.approve(id);
+        assertEq(vault.currentRound(), 1);
+    }
+
+    // ------------------------------------------------------------- Mayor quorum
     function test_OneMayorCannotActivateRound() public {
         vm.prank(m0);
         uint256 id = vault.proposeRound(root, total, deadline);

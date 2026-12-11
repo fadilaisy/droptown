@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { formatUnits, getAddress, isAddress } from "viem";
+import { formatUnits, getAddress, isAddress, zeroAddress } from "viem";
 import { COURIER_URL, txUrl, addressUrl } from "../../lib/aevum";
 import { addresses, parseRecipients, walletProvider, connect, switchToAevum, sendDeploy, sendFund, sendProposal, proposal, approve, receipt, proposalId, signOperator, verifyApprovalVault, courierFunded, sendCourierGas } from "../../lib/organizer.mjs";
 import styles from "./organize.module.css";
@@ -111,7 +111,7 @@ export default function Organizer() {
     await act("Checking approvals",async()=>{
       const [round,courier]=await Promise.all([proposal(draft.vault,draft.round),proposal(draft.vault,draft.courier)]);
       if(!round.executed || !courier.executed) {
-        save({...draft,roundApproved:round.executed,courierApproved:courier.executed}); setNotice(!round.executed && !courier.executed ? "Both proposals still need a second Mayor." : !round.executed ? "The round still needs a second Mayor." : "The Courier grant still needs a second Mayor.");
+        save({...draft,roundApproved:round.executed,courierApproved:courier.executed}); setNotice(!round.executed && !courier.executed ? "Both proposals still need a co-approver." : !round.executed ? "The round still needs a co-approver." : "The Courier grant still needs a co-approver.");
         return;
       }
       save({...draft,approved:true});
@@ -131,7 +131,7 @@ export default function Organizer() {
   });
   const active = account && chain === 44005;
   const ready = active && config && matches(account, config.owner);
-  const mayApprove=active && draft.mayors?.some(a=>matches(a,account)) && !matches(draft.owner,account);
+  const mayApprove=active && draft.mayors?.some(a=>a.toLowerCase()!==zeroAddress && matches(a,account)) && !matches(draft.owner,account);
   const amount=units=>formatUnits(BigInt(units),6)+" tUSD8";
   const b=(text,onClick,disabled=false)=> <button type="button" onClick={onClick} disabled={!!busy || disabled}>{text}</button>;
   function approveLink(id) { return "/organize?vault="+draft.vault+"&proposal="+id+"&deployment="+draft.deployHash; }
@@ -142,7 +142,7 @@ export default function Organizer() {
 
   return <main className={styles.wrap}>
     <nav><a href={config ? "/city" : "/"}>DropTown</a><span>Aevum testnet · 44005</span></nav>
-    <header><p>DROP TOWN / ORGANIZER</p><h1>{mode==="approve" ? "Review a Mayor approval" : "Set up a drop"}</h1>
+    <header><p>DROP TOWN / ORGANIZER</p><h1>{mode==="approve" ? "Review a drop approval" : "Set up a drop"}</h1>
       <p>Approve each action in MetaMask. DropTown never asks for your private key or recovery phrase.</p></header>
     <section className={styles.card}>
       <div className={styles.wallet}><strong>{account ? "Connected wallet" : "Wallet not connected"}</strong>{account && <code title={account}>{account.slice(0,6)}…{account.slice(-4)}</code>}{(!isOrganizer || next!=="review") && walletButton}</div>
@@ -161,7 +161,7 @@ export default function Organizer() {
           b("Review approval in MetaMask",()=>tx("external",()=>approve(getWallet(),account,external.vault,external.id),external),!active || ![0,1].includes(proposalData.action))}
       </div>
       : isOrganizer && config && <div>
-        <ol className={styles.track} aria-label="Setup stages"><li>Plan</li><li>Vault & funding</li><li>Mayor approvals</li><li>Publish</li></ol>
+        <ol className={styles.track} aria-label="Setup stages"><li>Plan</li><li>Vault & funding</li><li>Approvals</li><li>Publish</li></ol>
         {!ready && account && next!=="review" && next!=="approval" && next!=="done" && <p>Switch MetaMask to the organizer wallet ending <code>{config.owner.slice(-6)}</code>.</p>}
         {next==="review" ? <RosterWizard owner={config.owner} busy={busy} onPrepare={dryPrepare} canPrepare={ready} walletAction={walletButton} walletHint={account && chain===44005 && !ready ? "Switch MetaMask to the organizer wallet ending "+config.owner.slice(-6)+" to continue." : ""}/> : <>
           <p className={styles.summary}><strong>{amount(draft.total)}</strong><span>{draft.entries.length} {draft.entries.length===1 ? "recipient" : "recipients"} · 7-day claim window</span></p>
@@ -172,9 +172,9 @@ export default function Organizer() {
             {b("Check gas balance",()=>act("Checking Courier gas",async()=>{if(await courierFunded(draft.courierAddress)) save({...draft,courierReady:true}); else setNotice("Courier still needs at least 0.001 tQDAY.");}))}</>}
           {next==="deploy" && <><h2>Create the vault</h2><p>One testnet transaction creates the vault. It does not move tUSD8.</p>{b("Deploy vault in MetaMask",()=>tx("deploy",()=>sendDeploy(getWallet(),draft.owner,draft.mayors,draft.total)),!ready)} {b("Edit plan",()=>save(empty))}</>}
           {next==="fund" && <><h2>Fund the vault</h2><p>MetaMask asks for one authorization limited to this vault and this amount, then one transaction. No open-ended spending allowance.</p>{b("Fund "+amount(draft.total),()=>tx("fund",()=>sendFund(getWallet(),draft.owner,draft.vault,draft.total)),!ready)}</>}
-          {next==="round" && <><h2>Propose the round</h2><p>This records the approved recipient list. A second Mayor must approve before claims can open.</p>{b("Propose round",()=>tx("round",()=>sendProposal(getWallet(),draft.owner,draft,"round",draft.courierAddress)),!ready)}</>}
+          {next==="round" && <><h2>Propose the round</h2><p>This records the approved recipient list. A co-approver must sign before claims can open.</p>{b("Propose round",()=>tx("round",()=>sendProposal(getWallet(),draft.owner,draft,"round",draft.courierAddress)),!ready)}</>}
           {next==="courier" && <><h2>Propose the Courier grant</h2><p>Courier pays claim gas. Total cap: {amount(draft.total)}. Per-claim cap: {amount(draft.max)}. The grant expires after 8 days.</p>{b("Propose Courier grant",()=>tx("courier",()=>sendProposal(getWallet(),draft.owner,draft,"courier",draft.courierAddress)),!ready)}</>}
-          {next==="approval" && <><h2>Get a second Mayor’s approval</h2><p>Send this review link to Mayor B or C. Then check the chain to unlock the next step.</p>
+          {next==="approval" && <><h2>Get a second approval</h2><p>{draft.mayors?.[2] && !matches(draft.mayors[2],zeroAddress) ? "Send this link to your co-approver or backup. Only one needs to sign." : "Send this link to your co-approver to sign."} Then check the approval to continue.</p>
             {[draft.roundApproved ? "courier" : "round"].map(kind=><div className={styles.approval} key={kind}><a href={approveLink(draft[kind])} target="_blank" rel="noreferrer">Review {kind} proposal #{draft[kind]}</a>
               {b("Copy link",()=>act("Copying",async()=>{await navigator.clipboard.writeText(new URL(approveLink(draft[kind]),location.origin).href);setNotice("Approval link copied.");}))}
               {mayApprove && !draft.approveHashes[kind] && b("Approve here",()=>tx("approve-"+kind,()=>approve(getWallet(),account,draft.vault,draft[kind])))}</div>)}

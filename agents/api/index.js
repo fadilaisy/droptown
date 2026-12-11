@@ -1,6 +1,6 @@
-import { bytecode } from "../src/organizer-bytecode.js";
+import { bytecode, legacyBytecode } from "../src/organizer-bytecode.js";
 import { currentWalletLaunch, organizerRoute } from "../src/organizer.js";
-import { getAddress, createWalletClient } from "viem";
+import { getAddress, createWalletClient, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { aevum, transport, publicClient as makePublic, requireChain, EXPLORER } from "../src/config.js";
 import { createCourier } from "../src/courier-core.js";
@@ -38,7 +38,7 @@ async function initialize() {
 }
 const mayorsFor = (publicClient, vault) => () => Promise.all([0, 1, 2].map((i) => publicClient.readContract({
   address: vault, abi: vaultAbi, functionName: "mayors", args: [BigInt(i)],
-})));
+}))).then(addresses => addresses.filter(address => address.toLowerCase() !== zeroAddress));
 
 const error = (message, status) => Response.json({ error: message }, { status, headers: { "cache-control": "no-store" } });
 
@@ -51,7 +51,7 @@ export default {
         let signer;
         try { signer = courierSigner(); }
         catch { return error("The hosted Courier signer is missing or invalid. No wallet setup has started.", 503); }
-        return await organizerRoute(request, { publicClient: path === "/organizer/publish" ? makePublic() : undefined, owner: process.env.ORGANIZER_ADDRESS, courier: signer.address, bytecode, manualVault: process.env.VAULT });
+        return await organizerRoute(request, { publicClient: path === "/organizer/publish" ? makePublic() : undefined, owner: process.env.ORGANIZER_ADDRESS, courier: signer.address, bytecode, legacyBytecode, manualVault: process.env.VAULT });
       } catch { return error("Wallet setup is temporarily unavailable.", 503); }
     }
     if (!courierPath(path)) return error("not found", 404);

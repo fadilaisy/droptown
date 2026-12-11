@@ -63,7 +63,7 @@ export async function currentWalletLaunch() {
   const [row] = await sql`SELECT vault, deploy_block, deploy_hash, root FROM droptown_wallet_launch WHERE singleton = 1`;
   return row ?? null;
 }
-export async function organizerRoute(request, { publicClient, owner, courier, bytecode, manualVault }) {
+export async function organizerRoute(request, { publicClient, owner, courier, bytecode, legacyBytecode, manualVault }) {
   try {
     if (!validAddress(owner) || !validAddress(courier) || manualVault) return json({ error: "Wallet setup is not enabled for this deployment." }, 503);
     const path = new URL(request.url).pathname;
@@ -88,9 +88,10 @@ export async function organizerRoute(request, { publicClient, owner, courier, by
 
     requireChain(await publicClient.getChainId());
     const [deployment, tx] = await Promise.all([publicClient.getTransactionReceipt({ hash: deployHash }), publicClient.getTransaction({ hash: deployHash })]);
+    const code = [bytecode, legacyBytecode].find(b => b && tx.input?.length === b.length + 5 * 64 && lower(tx.input).startsWith(lower(b)));
     if (deployment.status !== "success" || !same(deployment.contractAddress, vault) || tx.to !== null ||
-        !same(tx.from, owner) || !lower(tx.input).startsWith(lower(bytecode))) throw known("Vault does not match a deployment by this organizer.");
-    const args = decodeAbiParameters(vaultAbi.find(x => x.type === "constructor").inputs, "0x" + tx.input.slice(bytecode.length));
+        !same(tx.from, owner) || !code) throw known("Vault does not match a deployment by this organizer.");
+    const args = decodeAbiParameters(vaultAbi.find(x => x.type === "constructor").inputs, "0x" + tx.input.slice(code.length));
     if (!same(args?.[0], TUSD8) || !same(args?.[1], owner) || !same(args?.[2]?.[0], owner)) throw known("Vault constructor does not match the testnet configuration.");
     const read = (functionName, args) => publicClient.readContract({ address: getAddress(vault), abi: vaultAbi, functionName, args });
     const [round, chainRound, grant, head, paused, gas] = await Promise.all([

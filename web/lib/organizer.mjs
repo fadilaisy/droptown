@@ -6,11 +6,14 @@ export const TUSD8 = "0x456569838f1d43009A91ebA4263147Afd7233483";
 const tokenAbi = parseAbi(["function name() view returns (string)", "function DOMAIN_SEPARATOR() view returns (bytes32)", "function balanceOf(address) view returns (uint256)"]);
 const pc = createPublicClient({ chain: aevum, transport: http(RPC_URL, { timeout: 12000 }) });
 const abi = artifact.abi;
-export const addresses = (values) => {
-  if (values.some(x => !isAddress(x) || x.toLowerCase() === zeroAddress)) throw Error("Enter three valid, nonzero Mayor addresses.");
-  const result = values.map(x => getAddress(x));
-  if (new Set(result.map(x => x.toLowerCase())).size !== 3) throw Error("All three Mayors need different wallet addresses.");
-  return result;
+export const addresses = ([owner, coApprover, backup = ""]) => {
+  const required = [owner.trim(), coApprover.trim()];
+  const optional = backup.trim();
+  const entered = optional ? [...required, optional] : required;
+  if (entered.some(x => !isAddress(x) || x.toLowerCase() === zeroAddress)) throw Error("Enter a valid public wallet address.");
+  const result = entered.map(x => getAddress(x));
+  if (new Set(result.map(x => x.toLowerCase())).size !== result.length) throw Error("Use a different wallet for each approver.");
+  return optional ? result : [...result, zeroAddress];
 };
 export function parseRecipients(input) {
   const rows = input.trim().split(/\r?\n/).filter(x => x.trim());
@@ -110,7 +113,7 @@ export async function verifyApprovalVault(vault, deployHash, owner) {
   const [r, t] = await Promise.all([pc.getTransactionReceipt({ hash: deployHash }), pc.getTransaction({ hash: deployHash })]);
   if (r.status !== "success" || !r.contractAddress || getAddress(r.contractAddress) !== getAddress(vault) ||
       t.to !== null || getAddress(t.from) !== getAddress(owner) ||
-      !t.input.toLowerCase().startsWith(artifact.bytecode.toLowerCase())) throw Error("This link does not point to the organizer’s verified DropTown vault.");
+      ![artifact.bytecode, artifact.legacyBytecode].some(code => code && t.input.length === code.length + 5 * 64 && t.input.toLowerCase().startsWith(code.toLowerCase()))) throw Error("This link does not point to the organizer’s verified DropTown vault.");
   const token = await pc.readContract({ address: vault, abi, functionName: "token" });
   if (getAddress(token) !== getAddress(TUSD8)) throw Error("The vault is not configured for testnet tUSD8.");
 }
@@ -121,7 +124,7 @@ export async function approve(provider, account, vault, id) {
   const [p, now, ...mayors] = await Promise.all([
     proposal(vault, id), pc.getBlock(), ...[0n, 1n, 2n].map(i => pc.readContract({ address: vault, abi, functionName: "mayors", args: [i] })),
   ]);
-  const i = mayors.findIndex(a => a.toLowerCase() === account.toLowerCase());
+  const i = mayors.findIndex(a => a.toLowerCase() !== zeroAddress && a.toLowerCase() === account.toLowerCase());
   if (i < 0 || p.approvals & (1 << i)) throw Error("Connect a listed Mayor who hasn’t approved this proposal yet.");
   if (p.executed || p.expiresAt <= now.timestamp || ![0, 1].includes(p.action)) throw Error("This proposal is not awaiting an approval.");
   return write(provider, account, vault, "approve", [BigInt(id)]);

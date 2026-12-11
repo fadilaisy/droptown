@@ -129,8 +129,9 @@ contract AirdropVault is EIP712, ReentrancyGuard {
 
     constructor(IERC20 token_, address treasury_, address[3] memory mayors_) EIP712("DropCity AirdropVault", "1") {
         if (address(token_) == address(0) || treasury_ == address(0)) revert BadParams();
+        if (mayors_[0] == address(0) || mayors_[1] == address(0)) revert BadMayors();
+        // The third slot may be empty. The approval threshold is always two.
         for (uint256 i; i < 3; ++i) {
-            if (mayors_[i] == address(0)) revert BadMayors();
             for (uint256 j; j < i; ++j) {
                 if (mayors_[i] == mayors_[j]) revert BadMayors();
             }
@@ -140,7 +141,7 @@ contract AirdropVault is EIP712, ReentrancyGuard {
         mayors = mayors_;
     }
 
-    // ============================================================ Mayor 2-of-3
+    // ============================================================ Mayor quorum: two approvals
 
     /// @notice Propose a new claim round. Proposer's approval counts as 1 of 2.
     function proposeRound(bytes32 root, uint256 total, uint64 deadline) external onlyMayor returns (uint256 id) {
@@ -333,6 +334,7 @@ contract AirdropVault is EIP712, ReentrancyGuard {
     }
 
     function _mayorIndex(address who) internal view returns (uint256) {
+        if (who == address(0)) return type(uint256).max;
         for (uint256 i; i < 3; ++i) {
             if (mayors[i] == who) return i;
         }
