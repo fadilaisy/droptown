@@ -24,6 +24,7 @@ function readable(e) {
   if (e.name === "WaitForTransactionReceiptTimeoutError" || /timed out/i.test(e.shortMessage || e.message)) return "The network hasn’t confirmed yet. Check the existing transaction before trying again.";
   return e.shortMessage || e.message || "This step could not complete.";
 }
+const stages = ["Plan", "Vault and funding", "Approvals", "Publish"];
 const titles = { "courier-gas":"Fund Courier gas", deploy: "Create vault", fund: "Fund vault", round: "Propose round", courier: "Propose Courier", "approve-round": "Approve round", "approve-courier": "Approve Courier", external: "Approve proposal" };
 
 export default function Organizer() {
@@ -177,6 +178,9 @@ export default function Organizer() {
   const walletButton=wrongOrganizer ? b("Switch wallet",chooseWallet) : !account ? b("Connect MetaMask",join) : chain!==44005 ? b("Switch to Aevum Testnet",()=>act("Switching networks",async()=>{const w=getWallet();await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));})) : null;
   const next=!draft.root?"review":!draft.vault&&!draft.courierReady?"gas":!draft.vault?"deploy":!draft.funded?"fund":draft.round==null?"round":draft.courier==null?"courier":!draft.approved?"approval":!draft.published?"publish":"done";
 
+  const stage = next==="review" ? 0 : ["gas","deploy","fund"].includes(next) ? 1 :
+    ["round","courier","approval"].includes(next) ? 2 : next==="publish" ? 3 : 4;
+
   return <>
     <TopBar active="Organize" address={account} onConnect={join} walletBusy={!!busy} walletPanel={<>
       <p>Connected wallet</p>
@@ -207,7 +211,11 @@ export default function Organizer() {
           b("Review approval in MetaMask",()=>tx("external",()=>approve(getWallet(),account,external.vault,external.id),external),!active || ![0,1].includes(proposalData.action))}
       </div>
       : isOrganizer && config && <div>
-        <ol className={styles.track} aria-label="Setup stages"><li>Plan</li><li>Vault & funding</li><li>Approvals</li><li>Publish</li></ol>
+        <ol className={styles.track} aria-label="Setup stages">
+          {stages.map((label,index)=><li key={label} aria-current={index===stage?"step":undefined} data-done={index<stage}>
+            {label}{index<stage && <span className={styles.srOnly}> (completed)</span>}
+          </li>)}
+        </ol>
         {next!=="review" && walletHelp}
         {next==="review" ? <RosterWizard key={config.owner} owner={config.owner} busy={busy} onPrepare={dryPrepare} canPrepare={ready} walletAction={walletButton} walletHelp={walletHelp}/> : <>
           <p className={styles.summary}><strong>{amount(draft.total)}</strong><span>{draft.entries.length} {draft.entries.length===1 ? "recipient" : "recipients"} · 7-day claim window</span></p>
@@ -218,14 +226,14 @@ export default function Organizer() {
             {b("Check gas balance",()=>act("Checking Courier gas",async()=>{if(await courierFunded(draft.courierAddress)) save({...draft,courierReady:true}); else setNotice("Courier still needs at least 0.001 tQDAY.");}))}</>}
           {next==="deploy" && <><h2>Create the vault</h2><p>One testnet transaction creates the vault. It does not move tUSD8.</p>{b("Deploy vault in MetaMask",()=>tx("deploy",()=>sendDeploy(getWallet(),draft.owner,draft.mayors,draft.total)),!ready)} {b("Edit plan",()=>save(empty))}</>}
           {next==="fund" && <><h2>Fund the vault</h2><p>MetaMask asks for one authorization limited to this vault and this amount, then one transaction. No open-ended spending allowance.</p>{b("Fund "+amount(draft.total),()=>tx("fund",()=>sendFund(getWallet(),draft.owner,draft.vault,draft.total)),!ready)}</>}
-          {next==="round" && <><h2>Propose the round</h2><p>This records the approved recipient list. A co-approver must sign before claims can open.</p>{b("Propose round",()=>tx("round",()=>sendProposal(getWallet(),draft.owner,draft,"round",draft.courierAddress)),!ready)}</>}
-          {next==="courier" && <><h2>Propose the Courier grant</h2><p>Courier pays claim gas. Total cap: {amount(draft.total)}. Per-claim cap: {amount(draft.max)}. The grant expires after 8 days.</p>{b("Propose Courier grant",()=>tx("courier",()=>sendProposal(getWallet(),draft.owner,draft,"courier",draft.courierAddress)),!ready)}</>}
-          {next==="approval" && <><h2>Get a second approval</h2><p>{draft.mayors?.[2] && !matches(draft.mayors[2],zeroAddress) ? "Send this link to your co-approver or backup. Only one needs to sign." : "Send this link to your co-approver to sign."} Then check the approval to continue.</p>
+          {next==="round" && <><h2>Next: Propose the round</h2><p>Your vault is funded. This transaction records the recipient list and claim window. It does not pay anyone.</p>{b("Propose round in MetaMask",()=>tx("round",()=>sendProposal(getWallet(),draft.owner,draft,"round",draft.courierAddress)),!ready)}</>}
+          {next==="courier" && <><h2>Next: Let Courier pay claim gas</h2><p>This sets Courier’s spending limits. Courier pays claim gas. Total cap: {amount(draft.total)}. Per-claim cap: {amount(draft.max)}. The grant expires after 8 days.</p>{b("Propose Courier grant",()=>tx("courier",()=>sendProposal(getWallet(),draft.owner,draft,"courier",draft.courierAddress)),!ready)}</>}
+          {next==="approval" && <><h2>Next: Get your co-approver’s sign-off</h2><p>{draft.mayors?.[2] && !matches(draft.mayors[2],zeroAddress) ? "Send this link to your co-approver or backup. Only one needs to sign." : "Send this link to your co-approver to sign."} Then check the approval to continue.</p>
             {[draft.roundApproved ? "courier" : "round"].map(kind=><div className={styles.approval} key={kind}><a href={approveLink(draft[kind])} target="_blank" rel="noreferrer">Review {kind} proposal #{draft[kind]}</a>
               {b("Copy link",()=>act("Copying",async()=>{await navigator.clipboard.writeText(new URL(approveLink(draft[kind]),location.origin).href);setNotice("Approval link copied.");}))}
               {mayApprove && !draft.approveHashes[kind] && b("Approve here",()=>tx("approve-"+kind,()=>approve(getWallet(),account,draft.vault,draft[kind])))}</div>)}
             {b("Check approval",checkApprovals)}</>}
-          {next==="publish" && <><h2>Publish the claim page</h2><p>Sign a message as the organizer. Courier verifies the on-chain approvals and saves the approved list. This step doesn’t send a transaction.</p>{b("Sign and publish",doPublish,!ready)}</>}
+          {next==="publish" && <><h2>Next: Open the round</h2><p>Sign a message as the organizer. Courier verifies the on-chain approvals and saves the approved list. This step doesn’t send a transaction.</p>{b("Sign and publish",doPublish,!ready)}</>}
           {next==="done" && <><h2>Round published</h2><p>Send eligible wallets straight to Claim. They sign once and Courier pays the gas.</p>{b("Copy claim link",()=>act("Copying",async()=>{await navigator.clipboard.writeText(new URL("/claim",location.origin).href);setNotice("Claim link copied.");}))}<p><a href="/claim">Open claim page</a> · <a href="/city">View the city</a></p></>}
         </>}
       </div>}
