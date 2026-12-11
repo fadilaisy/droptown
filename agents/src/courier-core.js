@@ -21,8 +21,8 @@ export function createCourier({ publicClient, walletClient, vault, claims: claim
       publicClient.readContract({ address: vault, abi: vaultAbi, functionName: "paused" }),
     ]);
     const [cap, spent, perClaimCap, expiry] = c;
-    const [root] = await publicClient.readContract({ address: vault, abi: vaultAbi, functionName: "rounds", args: [round] });
-    return { round, cap, spent, perClaimCap, expiry, paused, root };
+    const [root, , , roundDeadline] = await publicClient.readContract({ address: vault, abi: vaultAbi, functionName: "rounds", args: [round] });
+    return { round, cap, spent, perClaimCap, expiry, paused, root, roundDeadline };
   }
 
   /** The claim list, only if it is the one the vault opened this round with. */

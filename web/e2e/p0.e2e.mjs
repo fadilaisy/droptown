@@ -56,7 +56,7 @@ function cityNow() {
   const events = s.events.map((e) => ({ kind: e.type, round: e.roundId ?? undefined, account: e.wallet ?? undefined, tx: e.evidenceRef, block: e.block, time: e.timestamp, ...e.payload }));
   const elig = store.eligibility(round);
   const claims = { claims: Object.fromEntries(elig.rows.map((r) => [r.wallet, { amount: "100000" }])) };
-  const state = { round: BigInt(round), cap: 5_000_000n, spent: 300_000n, perClaimCap: 100_000n, expiry: BigInt(now + 86400), paused: false };
+  const state = { round: BigInt(round), cap: 5_000_000n, spent: 300_000n, perClaimCap: 100_000n, expiry: BigInt(now + 86400), roundDeadline: BigInt(now + 86400), paused: false };
   const snap = buildSnapshot({ events, claims, scout: { sybil: report().sybil, summary: "farm of 8" }, state, courier: COURIER, vault: W("e"), explorer: "https://explorer-test.qday.info", head: 12n });
   const index = new Map(store.properties().map((p, i) => [p.wallet, i]));
   snap.wallets = snap.wallets.map((w) => (index.has(w.address) ? { ...w, propertyIndex: index.get(w.address) } : w));
@@ -70,7 +70,7 @@ const stub = http.createServer(async (req, res) => {
   const scout = scoutIndex(report(), { now: () => now });
   if (url.pathname === "/view-context") return send(200, { chainId: 44005, vault: W("e"), campaign: `aevum-44005:${W("e")}`, round });
   if (url.pathname === "/city") return send(200, cityNow());
-  if (url.pathname === "/city/evolution") return send(200, { chainId: 44005, ...evolve({ mode: "live", events: store.events(), properties: store.properties(), eligibility: store.snapshot().eligibility, cases: appealCases([]) }) });
+  if (url.pathname === "/city/evolution") return send(200, { chainId: 44005, vault: W("e"), ...evolve({ mode: "live", events: store.events(), properties: store.properties(), eligibility: store.snapshot().eligibility, cases: appealCases([]) }) });
   if (url.pathname.startsWith("/scout/")) {
     const a = url.pathname.split("/")[2].toLowerCase();
     return send(200, publicScoutView({ address: a, round, scout, appeal: null, onList: Boolean(store.eligibility(round).rows.find((r) => r.wallet === a)) }));
@@ -130,10 +130,16 @@ try {
   const pin = p.locator('[data-pin="you"]');
   await pin.waitFor({ state: "attached", timeout: 20000 });
   const before = await pin.getAttribute("transform");
+  await p.getByTestId("lifetime-rewards").filter({hasText:"0.100000"}).waitFor();
+  ok(await p.getByTestId("citizenship-level").textContent() === "Resident", "first confirmed round unlocks cosmetic level");
+  await p.getByRole("button", {name:"Watch for new rewards"}).click();
   round2();
   round = 2;
   await p.getByTestId("stage-next-round").and(p.locator('[data-reached="true"]')).waitFor({ timeout: 15000 });
   const after = await pin.getAttribute("transform");
+  await p.getByTestId("lifetime-rewards").filter({hasText:"0.200000"}).waitFor();
+  await p.getByTestId("watch-notice").filter({hasText:"Round 2"}).waitFor();
+  ok(await p.getByTestId("reward-inbox").getByText("Confirmed receipts (2)").count() === 1, "inbox retains confirmed receipts across rounds");
   ok(before === after, `returning wallet keeps its window across rounds (${after})`);
   ok(/1 new in round 2/.test(await p.getByTestId("growth-totals").textContent()), "new eligible wallet gets a new home");
   ok((await p.getByTestId("delivery").count()) === 1, "round 2 confirmed delivery listed");

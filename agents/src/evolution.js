@@ -124,7 +124,7 @@ export function evolve({ mode, events, properties, eligibility = {}, cases = [],
 
   const claims = new Map(); // wallet -> [{round, tx, amount, relayer, block}]
   for (const e of evs) {
-    if (!CLAIM_TYPES.has(e.type) || !e.wallet) continue;
+    if (!CLAIM_TYPES.has(e.type) || !e.wallet || e.source !== "chain" || !e.evidenceRef) continue;
     if (!claims.has(e.wallet)) claims.set(e.wallet, []);
     claims.get(e.wallet).push({ round: e.roundId, tx: e.evidenceRef, amount: e.payload?.amount ?? null, relayer: e.payload?.relayer ?? null, block: e.block, gasless: e.type === "courier-delivery" });
   }

@@ -72,6 +72,7 @@ export function buildSnapshot({ events, claims, scout = {}, state, courier, vaul
     head: head != null ? Number(head) : null,
     round,
     paused: Boolean(state.paused),
+    roundDeadline: state.roundDeadline == null ? null : Number(state.roundDeadline),
     courier: {
       address: courier ?? null,
       cap: String(state.cap),
