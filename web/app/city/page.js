@@ -15,6 +15,7 @@ import CityProgress from "../../components/CityProgress";
 import Deliveries from "../../components/Deliveries";
 import EligibilityBar from "../../components/EligibilityBar";
 import BottomSheet from "../../components/BottomSheet";
+import ClaimDrawer from "../../components/ClaimDrawer";
 
 const fmt = (u) => Number(tusd8(u ?? 0)).toLocaleString("en-US", { maximumFractionDigits: 2 });
 // Public statuses from the Courier (agents/src/privacy.js). Neutral words; no public restriction marks.
@@ -62,7 +63,7 @@ function WalletLine({ w, sample, example }) {
   );
 }
 
-function CityScreen({ sample }) {
+function CityScreen({ sample, onClaim, refreshToken }) {
   const [city, setCity] = useState(sample ? sampleCity() : null);
   const [err, setErr] = useState("");
   const [walletError, setWalletError] = useState("");
@@ -92,7 +93,7 @@ function CityScreen({ sample }) {
     };
     tick();
     return () => { stop = true; clearTimeout(timer); };
-  }, [sample]);
+  }, [sample, refreshToken]);
 
   const refresh = useCallback(async () => {
     if (sample || !hasWallet()) return;
@@ -131,7 +132,7 @@ function CityScreen({ sample }) {
   if (!city) {
     return (
       <>
-        <TopBar active="City" address={me} onConnect={onConnect} sample={sample} />
+        <TopBar active="City" address={me} onConnect={onConnect} onClaim={onClaim} sample={sample} />
         <main className="body">
           {walletError && <p className="error" role="alert">{walletError}</p>}
           <section className="city-before-round" aria-label="City map and round status">
@@ -144,7 +145,7 @@ function CityScreen({ sample }) {
               <p role="status">{err ? "No live round details are available right now." : "Checking for a live round..."}</p>
               <p className="lede">When a round opens, the map shows deliveries as they reach recipients.</p>
               <div className="btns">
-                <a className="btn primary" href="/claim">Check my eligibility</a>
+                <a className="btn primary" href="/claim" onClick={onClaim}>Check my eligibility</a>
                 <a className="btn secondary" href="/organize">Set up a drop</a>
               </div>
               {err && !LIVE_ONLY && <a className="nav" href={SAMPLE_CITY_PATH}>Open the sample town</a>}
@@ -191,7 +192,7 @@ function CityScreen({ sample }) {
 
   return (
     <>
-      <TopBar active="City" address={me} onConnect={onConnect} sample={sample} />
+      <TopBar active="City" address={me} onConnect={onConnect} onClaim={onClaim} sample={sample} />
       {city.sample && (
         <div className="banner" role="note" data-testid="sample-banner">
           Sample data · Simulation only. No wallet or on-chain transactions.
@@ -225,7 +226,7 @@ function CityScreen({ sample }) {
                 <button className="btn primary" onClick={onConnect}>Connect wallet</button>
               </>
             ) : !mine ? (
-              <p className="text">This wallet is not in round {city.round}. <a href="/claim">Check on the claim page</a></p>
+              <p className="text">This wallet is not in round {city.round}. <a href="/claim" onClick={onClaim}>Check eligibility</a></p>
             ) : (
               <>
                 {mine.status === "eligible" && <p className="claim-amount">{fmt(mine.amount)} <span>tUSD8</span></p>}
@@ -239,8 +240,8 @@ function CityScreen({ sample }) {
                   <Tag tone={statusOf(mine.status).tone}>{statusOf(mine.status).glyph} {statusOf(mine.status).label}</Tag>
                   {mine.citizen && <Tag tone="citizen">★ Citizen</Tag>}
                 </div>
-                {mine.status === "eligible" && <a className="btn primary" href="/claim">Claim gasless</a>}
-                {mine.status === "not eligible this round" && <a className="btn secondary" href="/claim">See why or ask for a review</a>}
+                {mine.status === "eligible" && <a className="btn primary" href="/claim" onClick={onClaim}>Claim gasless</a>}
+                {mine.status === "not eligible this round" && <a className="btn secondary" href="/claim" onClick={onClaim}>See why or ask for a review</a>}
                 {mine.claimTx && <a className="wline-tx" href={txUrl(mine.claimTx)} target="_blank" rel="noreferrer">tx {short(mine.claimTx)} ↗</a>}
               </>
             )}
@@ -346,7 +347,7 @@ function CityScreen({ sample }) {
           </section>
         </section>
       </main>
-      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} claimListCurrent={city.claimListCurrent !== false} />}
+      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} onClaim={onClaim} claimListCurrent={city.claimListCurrent !== false} />}
       <footer className="foot">
         Only tUSD8 on QDay Aevum testnet (chain 44005). Citizen ★ is list status for the next round, not a token.
         {city.vault && !city.sample && <> Vault <a href={addressUrl(city.vault)} target="_blank" rel="noreferrer">{short(city.vault)} ↗</a></>}
@@ -358,7 +359,35 @@ function CityScreen({ sample }) {
 function CityRoute() {
   const params = useSearchParams();
   const sample = !LIVE_ONLY && params.get("sample") === "1";
-  return <CityScreen key={sample ? "sample" : "live"} sample={sample} />;
+  return <CityExperience key={sample ? "sample" : "live"} sample={sample} />;
+}
+
+function CityExperience({ sample }) {
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const trigger = useRef(null);
+  const onClaim = useCallback(event => {
+    if (sample || event?.metaKey || event?.ctrlKey || event?.shiftKey || event?.altKey || (event?.button != null && event.button !== 0)) return;
+    event?.preventDefault();
+    trigger.current = event?.currentTarget ?? document.activeElement;
+    setMounted(true);
+    setOpen(true);
+  }, [sample]);
+  const onClose = useCallback(() => {
+    setOpen(false);
+    requestAnimationFrame(() => {
+      if (trigger.current?.isConnected) trigger.current.focus();
+      else document.querySelector('[aria-label="City map"]')?.focus();
+    });
+  }, []);
+  const onConfirmed = useCallback(() => setRefreshToken(n => n + 1), []);
+  return (
+    <>
+      <CityScreen sample={sample} onClaim={sample ? undefined : onClaim} refreshToken={refreshToken} />
+      {!sample && mounted && <ClaimDrawer open={open} onClose={onClose} onConfirmed={onConfirmed} />}
+    </>
+  );
 }
 
 export default function CityPage() {
