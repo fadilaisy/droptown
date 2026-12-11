@@ -1,7 +1,7 @@
 // Practice still accepts its existing NEXT_PUBLIC_COURIER_URL. Live browsers
 // never receive the Courier hostname; they call the fixed same-origin routes.
 const routes = [
-  "organizer/config", "organizer/prepare", "organizer/publish", "health", "view-context", "quote/:address", "relay", "scout/stats",
+  "organizer/config", "organizer/prepare", "organizer/publish", "campaigns", "health", "view-context", "quote/:address", "relay", "scout/stats",
   "scout/:address", "appeals", "case", "city", "city/evolution", "city/replay",
   "mayor/cases", "appeal", "appeal/ruling", "review", "review/decision",
 ];

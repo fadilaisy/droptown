@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CITY_HOME, SAMPLE_CITY_PATH, short } from "../lib/aevum";
 
-export default function TopBar({ active, address, onConnect, sample = false, walletControl = true, walletPanel, walletBusy = false, onClaim }) {
+export default function TopBar({ active, address, onConnect, sample = false, walletControl = true, walletPanel, walletBusy = false, onClaim, hideClaim = false }) {
   const city = sample ? SAMPLE_CITY_PATH : CITY_HOME;
   const keepSetup = active === "Organize" ? { target: "_blank", rel: "noopener noreferrer" } : {};
   return (
@@ -9,7 +9,7 @@ export default function TopBar({ active, address, onConnect, sample = false, wal
       <Link className="brand" href={city} {...keepSetup}>Drop City</Link>
       <nav aria-label="Main navigation" className="main-nav">
         <Link className="nav" href={city} {...keepSetup} aria-current={active === "City" ? "page" : undefined}>City</Link>
-        {!sample && <Link className="nav" href="/claim" onClick={onClaim} {...keepSetup} aria-current={active === "Claim" ? "page" : undefined}>Claim</Link>}
+        {!sample && !hideClaim && <Link className="nav" href="/claim" onClick={onClaim} {...keepSetup} aria-current={active === "Claim" ? "page" : undefined}>Claim</Link>}
       </nav>
       <div className="spacer" />
       <span className="network">{sample ? "Demo mode" : "● Aevum testnet 44005"}</span>

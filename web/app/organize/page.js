@@ -234,7 +234,7 @@ export default function Organizer() {
               {mayApprove && !draft.approveHashes[kind] && b("Approve here",()=>tx("approve-"+kind,()=>approve(getWallet(),account,draft.vault,draft[kind])))}</div>)}
             {b("Check approval",checkApprovals)}</>}
           {next==="publish" && <><h2>Next: Open the round</h2><p>Sign a message as the organizer. Courier verifies the on-chain approvals and saves the approved list. This step doesn’t send a transaction.</p>{b("Sign and publish",doPublish,!ready)}</>}
-          {next==="done" && <><h2>Round published</h2><p>Send eligible wallets straight to Claim. They sign once and Courier pays the gas.</p>{b("Copy claim link",()=>act("Copying",async()=>{await navigator.clipboard.writeText(new URL("/claim",location.origin).href);setNotice("Claim link copied.");}))}<p><a href="/claim">Open claim page</a> · <a href="/city">View the city</a></p></>}
+          {next==="done" && <><h2>Round published</h2><p>Share the verified city district with recipients. They check eligibility, sign once, and Courier pays the gas. Confirm the live service before distributing the link.</p>{b("Copy claim link",()=>act("Copying",async()=>{await navigator.clipboard.writeText(new URL("/claim",location.origin).href);setNotice("Claim link copied.");}))}<p><a href="/claim">Open claim page</a> · <a href={"/city?vault="+encodeURIComponent(draft.vault)}>View the verified city</a> · <a href="/districts">Campaign directory</a></p></>}
         </>}
       </div>}
       {draft.receipts.length>0 && <details><summary>Confirmed transactions</summary><ul>{draft.receipts.map(x=><li key={x.hash}><a href={txUrl(x.hash)} target="_blank" rel="noreferrer">{x.title}</a></li>)}</ul></details>}

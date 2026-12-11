@@ -6,6 +6,7 @@ import { buildSnapshot } from "./city.js";
 import { evolve, appealCases } from "./evolution.js";
 import { syncEligibility } from "./city-sync.js";
 import { matchesRound } from "./courier-core.js";
+import { campaignDirectory } from "./campaign-directory.js";
 import { scoutIndex } from "./scout-state.js";
 import { roundConsistency } from "./round-guard.js";
 import { verifyCaseView, verifyMayorView, publicCitySnapshot, publicScoutView, privateCaseView, stripSignatures, createNonceStore } from "./privacy.js";
@@ -78,6 +79,10 @@ export function createCourierApp(d) {
   async function route(req, res, url) {
     const m = req.method;
     const p = url.pathname;
+    if (m === "GET" && p === "/campaigns") {
+      const o = await openRound();
+      return json(res, 200, campaignDirectory({ ctx, state: o.s, claimsCurrent: o.g.claimsMatch }));
+    }
     if (m === "GET" && p === "/health") return json(res, 200, { courier: c.courier, ...(await c.state()) });
     if (m === "GET" && p === "/view-context") return json(res, 200, { ...ctx, round: Number((await c.state()).round) });
     if (m === "GET" && p.startsWith("/quote/")) return json(res, 200, await c.quote(p.split("/")[2]));
