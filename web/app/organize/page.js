@@ -5,6 +5,7 @@ import { COURIER_URL, txUrl, addressUrl } from "../../lib/aevum";
 import { addresses, parseRecipients, walletProvider, connect, switchToAevum, sendDeploy, sendFund, sendProposal, proposal, approve, receipt, proposalId, signOperator, verifyApprovalVault, courierFunded, sendCourierGas } from "../../lib/organizer.mjs";
 import styles from "./organize.module.css";
 import RosterWizard from "./roster";
+import TopBar from "../../components/TopBar";
 
 const empty = { receipts: [], approveHashes: {} };
 const KEY = "droptown:organizer:v1";
@@ -143,7 +144,7 @@ export default function Organizer() {
     if (mode==="organize" && config && !matches(connected,config.owner)) return;
     if(network!==44005){await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));}
   });
-  const chooseOrganizer=()=>act("Opening MetaMask",async()=>{
+  const chooseWallet=()=>act("Opening MetaMask",async()=>{
     setManualSwitch(false);
     const w=getWallet();
     try {
@@ -151,12 +152,13 @@ export default function Organizer() {
     } catch(e) {
       setManualSwitch(true);
       if(e.code===4001) throw e;
+      setNotice("Open MetaMask to switch wallets, then return to this tab.");
       return;
     }
     const [selected]=await w.request({method:"eth_accounts"});
     setAccount(selected || "");
     setChain(Number(await w.request({method:"eth_chainId"})));
-    if (!matches(selected,config.owner)) setManualSwitch(true);
+    if (config && !matches(selected,config.owner)) setManualSwitch(true);
   });
   const active = account && chain === 44005;
   const ready = active && config && matches(account, config.owner);
@@ -172,15 +174,24 @@ export default function Organizer() {
     {manualSwitch ? <p>Open MetaMask and select the account ending in <code>{config.owner.slice(-6)}</code>. Then return to this tab. Your roster stays here.</p> :
       <details className={styles.fold}><summary>Which wallet should I choose?</summary><p>Choose the account ending in <code>{config.owner.slice(-6)}</code>. If MetaMask does not open, switch from the wallet app, then come back.</p></details>}
   </div>;
-  const walletButton=wrongOrganizer ? b("Switch wallet",chooseOrganizer) : !account ? b("Connect MetaMask",join) : chain!==44005 ? b("Switch to Aevum Testnet",()=>act("Switching networks",async()=>{const w=getWallet();await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));})) : null;
+  const walletButton=wrongOrganizer ? b("Switch wallet",chooseWallet) : !account ? b("Connect MetaMask",join) : chain!==44005 ? b("Switch to Aevum Testnet",()=>act("Switching networks",async()=>{const w=getWallet();await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));})) : null;
   const next=!draft.root?"review":!draft.vault&&!draft.courierReady?"gas":!draft.vault?"deploy":!draft.funded?"fund":draft.round==null?"round":draft.courier==null?"courier":!draft.approved?"approval":!draft.published?"publish":"done";
 
-  return <main className={styles.wrap}>
-    <nav><a href={config ? "/city" : "/"}>DropTown</a><span>Aevum testnet · 44005</span></nav>
+  return <>
+    <TopBar active="Organize" address={account} onConnect={join} walletBusy={!!busy} walletPanel={<>
+      <p>Connected wallet</p>
+      <code>{account}</code>
+      <button type="button" className="btn secondary" disabled={!!busy} onClick={event=>{
+        const menu=event.currentTarget.closest("details");
+        if (menu) { menu.open=false; menu.querySelector("summary")?.focus(); }
+        chooseWallet();
+      }}>Switch wallet</button>
+    </>} />
+    <main className={styles.wrap}>
     <header><p>DROP TOWN / ORGANIZER</p><h1>{mode==="approve" ? "Review a drop approval" : "Set up a drop"}</h1>
       <p>Approve each action in MetaMask. DropTown never asks for your private key or recovery phrase.</p></header>
     <section className={styles.card}>
-      <div className={styles.wallet}><strong>{account ? "Connected wallet" : "Wallet not connected"}</strong>{account && <code title={account}>{account.slice(0,6)}…{account.slice(-4)}</code>}{(!isOrganizer || next!=="review") && walletButton}</div>
+      {(!isOrganizer || next!=="review") && account && walletButton && <div className={styles.walletAction}>{walletButton}</div>}
       {issue && <p className={styles.error} role="alert">{issue}</p>}
       {busy && <p role="status">{busy}…</p>}
       {notice && <p role="status">{notice}</p>}
@@ -220,5 +231,6 @@ export default function Organizer() {
       </div>}
       {draft.receipts.length>0 && <details><summary>Confirmed transactions</summary><ul>{draft.receipts.map(x=><li key={x.hash}><a href={txUrl(x.hash)} target="_blank" rel="noreferrer">{x.title}</a></li>)}</ul></details>}
     </section>
-  </main>;
+    </main>
+  </>;
 }

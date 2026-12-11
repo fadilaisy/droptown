@@ -10,7 +10,7 @@ const root="0x"+"aa".repeat(32);
 const hash="0x"+"bb".repeat(32);
 const browser=await chromium.launch(process.env.BROWSER_CHANNEL ? {channel:process.env.BROWSER_CHANNEL} : {});
 try {
-  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const page=await browser.newPage({viewport:process.env.DESKTOP_HEADER ? {width:1440,height:960} : {width:390,height:844}});
   const recovery=process.env.WALLET_RECOVERY ?? "";
   await page.addInitScript(({owner,second,recipient,hash,recovery})=>{
     let account=recovery ? recipient : undefined, chain="0x1", reject=true;
@@ -57,6 +57,11 @@ try {
   const preset=[second,...(withBackup ? [third] : []),recipient,"0.1"].join(",");
   await page.goto(home+"/organize"+(demoMode ? "#demo="+preset : ""));
   await page.getByRole("heading",{name:"Set up a drop"}).waitFor();
+  const header=page.getByRole("banner");
+  assert.equal(await header.getByRole("link",{name:"City",exact:true}).getAttribute("href"),"/city");
+  assert.equal(await header.getByRole("link",{name:"Claim",exact:true}).getAttribute("href"),"/claim");
+  await header.getByText(/Aevum testnet 44005/).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
   assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="eth_requestAccounts").length),0);
   if(demoMode) {
     await page.getByRole("button",{name:"Load demo round"}).click();
@@ -87,7 +92,18 @@ try {
     await page.getByRole("heading",{name:"Review the roster",exact:true}).waitFor();
     await page.getByText("0.1",{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>walletCalls.filter(x=>x.method==="wallet_requestPermissions").length),0);
-    await wallet.click();
+    const pill=header.locator("summary.wallet");
+    await pill.focus();
+    await page.keyboard.press("Enter");
+    const headerSwitch=header.getByRole("button",{name:"Switch wallet",exact:true});
+    await headerSwitch.waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await pill.evaluate(node=>node.parentElement.open),false);
+    assert.equal(await pill.evaluate(node=>node===document.activeElement),true);
+    if(process.env.HEADER_SWITCH){
+      await pill.click();
+      await headerSwitch.click();
+    } else await wallet.click();
     if(recovery==="manual"){
       await page.getByText(/Open MetaMask and select/).waitFor();
       await page.evaluate(()=>{switchTestOrganizer(); window.dispatchEvent(new Event("focus"));});

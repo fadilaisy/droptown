@@ -1,12 +1,11 @@
 .wrap{max-width:760px;margin:auto;padding:24px 20px 64px;color:#e5edf8;font-family:Inter,system-ui,sans-serif}
-.wrap nav,.wallet,.approval,.summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.wrap nav{justify-content:space-between;margin-bottom:44px}
-.wrap nav span,.wrap header p,.wrap p,.summary span{color:#b7c7dd;line-height:1.55}
+.approval,.summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.wrap header p,.wrap p,.summary span{color:#b7c7dd;line-height:1.55}
 .wrap h1{font-size:clamp(2rem,7vw,3.25rem);line-height:1.06;margin:.3rem 0}
 .wrap h2{font-size:1.35rem;margin:24px 0 8px}
 .wrap a{color:#a9d7ff;text-decoration:underline;text-underline-offset:3px}
 .card{padding:22px;background:#142033;border:1px solid #3a4a63;border-radius:15px}
-.wallet{padding-bottom:16px;border-bottom:1px solid #3a4a63}
+.walletAction{margin-bottom:12px}
 .wrap code{overflow-wrap:anywhere}
 .wrap button{font:inherit;font-weight:600;color:#102032;background:#a9d7ff;border:0;border-radius:9px;padding:11px 15px;min-height:44px;cursor:pointer}
 .wrap button:disabled{opacity:.55;cursor:not-allowed}
@@ -34,4 +33,4 @@
 .check{margin:14px 0;font-size:.9rem}
 .wrap .check input,.wrap .import input{width:auto;display:inline;margin:0 8px 0 0;vertical-align:middle}
 .wrap .import input{display:block;max-width:100%;margin:6px 0 12px}
-@media(max-width:530px){.wrap nav{margin-bottom:24px}.card{padding:16px}.wizard button{width:100%;margin-right:0}}
+@media(max-width:530px){.card{padding:16px}.wizard button{width:100%;margin-right:0}}
