@@ -98,7 +98,7 @@ try {
   await flight.waitFor({ state: "attached", timeout: 5000 });
   ok(await flight.evaluate(path => path.getAttribute("d").startsWith("M190 284 C") && path.closest("#air-routes") !== null), "confirmed Courier uses raised direct route, not ground roads");
   await p.screenshot({ path: `${SHOTS}/city-1-claims.png` });
-  await p.waitForFunction(() => document.querySelectorAll("[data-flight]").length === 0, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll("[data-flight]").length === 0, undefined, { timeout: 10000 });
   ok(await p.locator('[data-layer="ground-roads"]').count() === 1, "ground roads persist after flight cleanup");
 
   // 3. Scout's reasons are private: nothing in the public city names them.

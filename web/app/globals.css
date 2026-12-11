@@ -362,3 +362,8 @@ body:has(.cta-bar) .foot { padding-bottom: calc(var(--cta-h, 64px) + 16px); }
   #air-routes { display: none; }
   .demo-delivery .air-route-halo { display: none; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo-delivery { animation: demo-flight-clear 2.5s ease-out both; }
+  @keyframes demo-flight-clear { 0%, 76% { opacity: 1; } 100% { opacity: 0; } }
+}

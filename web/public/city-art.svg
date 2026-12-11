@@ -12,8 +12,8 @@
 <!-- Ground streets follow the gaps between building plots. -->
 <g id="roads" data-layer="ground-roads" stroke-linecap="round" stroke-linejoin="round">
 <path d="M222 318.4L440 230.5L829 377.2L707 426.4L577 377.4L537 393.5L278 295.8M72 342.2L285 422.5L606 293.1M577 377.4L699 328.2M653 406L463 482.6L512 501.1M616 296.9L719 255.4L888 319.1L863 329.2" stroke="#414F65" stroke-width="11.6"/>
-<path d="M212 328L222 332L243 323.6M483 334.8L502 342L519 335.2M741.6 302.7L753 307L739 312.6" stroke="#414F65" stroke-width="8"/>
-<path d="M212 328L222 332L243 323.6M483 334.8L502 342L519 335.2M741.6 302.7L753 307L739 312.6" stroke="#111827" stroke-width="6"/>
+<path d="M212 328L222 318.4M483.1 334.8L493 338.7M741.6 302.7L688.5 324.2" stroke="#414F65" stroke-width="8"/>
+<path d="M212 328L222 318.4M483.1 334.8L493 338.7M741.6 302.7L688.5 324.2" stroke="#111827" stroke-width="6"/>
 <path id="ground-street-centerlines" d="M222 318.4L440 230.5L829 377.2L707 426.4L577 377.4L537 393.5L278 295.8M72 342.2L285 422.5L606 293.1M577 377.4L699 328.2M653 406L463 482.6L512 501.1M616 296.9L719 255.4L888 319.1L863 329.2" stroke="#111827" stroke-width="9.2"/>
 <path d="M455 236.2L590 287.1M629 301.8L686 323.3M715 334.2L815 371.9M461 351.6L589 300" stroke="#7A899C" stroke-width=".7" stroke-dasharray="4 7" opacity=".58"/>
 </g>
