@@ -38,6 +38,8 @@ try {
   assert.equal(await page.getByTestId("sample-banner").count(), 0);
   assert.equal(await page.getByRole("link", { name: "Check my eligibility" }).getAttribute("href"), "/claim");
   assert.equal(await page.evaluate(() => walletCalls.includes("eth_requestAccounts")), false);
+  assert.ok(await page.getByRole("button",{name:"Refresh live status"}).isVisible());
+  assert.ok(await page.getByRole("link",{name:"Explore districts"}).isVisible());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.setViewportSize({ width: 1440, height: 950 });
   const map = await artwork.boundingBox();

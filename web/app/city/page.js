@@ -65,9 +65,11 @@ function WalletLine({ w, sample, example }) {
   );
 }
 
-function CityScreen({ sample, onClaim, refreshToken }) {
+function CityScreen({ sample, onClaim, refreshToken, onRefresh, expectedVault }) {
   const [city, setCity] = useState(sample ? sampleCity() : null);
   const [err, setErr] = useState("");
+  const [noRound, setNoRound] = useState(false);
+  const [scopeMismatch, setScopeMismatch] = useState(false);
   const [walletError, setWalletError] = useState("");
   const towerPanel = useRef(null);
   const mapPanel = useRef(null);
@@ -88,15 +90,20 @@ function CityScreen({ sample, onClaim, refreshToken }) {
     const tick = async () => {
       try {
         const c = await fetchCity();
-        if (!stop) { setCity(c); setErr(""); }
+        if (!stop) {
+          if (expectedVault && c.vault?.toLowerCase() !== expectedVault.toLowerCase()) {
+            setCity(null); setScopeMismatch(true); setErr("Requested campaign is not active."); return;
+          }
+          setCity(c); setErr(""); setNoRound(false); setScopeMismatch(false);
+        }
       } catch (e) {
-        if (!stop) setErr(e.message);
+        if (!stop) { setErr(e.message); setNoRound(e.code === "NO_PUBLISHED_ROUND"); }
       }
       if (!stop) timer = setTimeout(tick, POLL_MS);
     };
     tick();
     return () => { stop = true; clearTimeout(timer); };
-  }, [sample, refreshToken]);
+  }, [sample, refreshToken, expectedVault]);
 
   const refresh = useCallback(async () => {
     if (sample || !hasWallet()) return;
@@ -135,7 +142,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
   if (!city) {
     return (
       <>
-        <TopBar active="City" address={me} onConnect={onConnect} onClaim={onClaim} sample={sample} />
+        <TopBar active="City" address={me} onConnect={onConnect} onClaim={scopeMismatch || expectedVault ? undefined : onClaim} sample={sample} hideClaim={!!expectedVault} />
         <main className="body">
           {walletError && <p className="error" role="alert">{walletError}</p>}
           <section className="city-before-round" aria-label="City map and round status">
@@ -145,11 +152,13 @@ function CityScreen({ sample, onClaim, refreshToken }) {
             </figure>
             <div className="card city-round-status">
               <h1 className="h1">Drop City</h1>
-              <p role="status">{err ? "No live round details are available right now." : "Checking for a live round..."}</p>
-              <p className="lede">When a round opens, the map shows deliveries as they reach recipients.</p>
+              <p role="status">{scopeMismatch ? "This campaign is not available on the current service." : noRound ? "No round has been published yet." : err ? "No live round details are available right now." : "Checking for a live round..."}</p>
+              <p className="lede">{scopeMismatch ? "Return to verified districts to choose a published campaign. No claim will be submitted for a different vault." : err && !noRound ? "Live data is temporarily unavailable. No payment is shown as confirmed." : "When a round opens, the map shows deliveries as they reach recipients."}</p>
               <div className="btns">
-                <a className="btn primary" href="/claim" onClick={onClaim}>Check my eligibility</a>
+                {!expectedVault && <a className="btn primary" href="/claim" onClick={onClaim}>Check my eligibility</a>}
                 <a className="btn secondary" href="/organize">Set up a drop</a>
+                {err && <button type="button" className="btn secondary" onClick={onRefresh}>Refresh live status</button>}
+                <a className="nav" href="/districts">Explore districts</a>
               </div>
               {err && !LIVE_ONLY && <a className="nav" href={SAMPLE_CITY_PATH}>Open the sample town</a>}
             </div>
@@ -271,6 +280,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
               <li><span className="legend-review" aria-hidden="true">┄</span> Under review</li>
             </ul>
           </div>
+          {!sample && <div className="district-switch"><span>Campaign district · {short(city.vault)}</span><a href="/districts" className="nav">Explore districts</a></div>}
           <p className="text city-map-hint">Factory / vault, Mayor Hall (Central Civic), and Scout HQ (East Observatory) are connected by ground streets. Courier flights go directly to recipient windows. Select a tower to see its wallets and their statuses. {!sample && <>Updates every {POLL_MS / 1000} s.</>}</p>
           <label className="city-picker">
             <span>Browse towers</span>
@@ -373,10 +383,12 @@ function CityScreen({ sample, onClaim, refreshToken }) {
 function CityRoute() {
   const params = useSearchParams();
   const sample = !LIVE_ONLY && params.get("sample") === "1";
-  return <CityExperience key={sample ? "sample" : "live"} sample={sample} />;
+  const requested = params.get("vault");
+  const expectedVault = requested && /^0x[0-9a-f]{40}$/i.test(requested) ? requested : requested ? "invalid" : null;
+  return <CityExperience key={sample ? "sample" : expectedVault ?? "live"} sample={sample} expectedVault={sample ? null : expectedVault} />;
 }
 
-function CityExperience({ sample }) {
+function CityExperience({ sample, expectedVault }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -398,7 +410,7 @@ function CityExperience({ sample }) {
   const onConfirmed = useCallback(() => setRefreshToken(n => n + 1), []);
   return (
     <>
-      <CityScreen sample={sample} onClaim={sample ? undefined : onClaim} refreshToken={refreshToken} />
+      <CityScreen sample={sample} expectedVault={expectedVault} onClaim={sample ? undefined : onClaim} refreshToken={refreshToken} onRefresh={onConfirmed} />
       {!sample && mounted && <ClaimDrawer open={open} onClose={onClose} onConfirmed={onConfirmed} />}
     </>
   );

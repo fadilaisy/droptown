@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import {availability,historyFor,formatReward} from "../lib/rewards.mjs";
 import {short,txUrl,wib} from "../lib/aevum";
+import {receiptCSV} from "../lib/districts.mjs";
 const labels={available:"Available to claim",claimed:"Delivered this round",closed:"Claim window closed",paused:"Delivery temporarily unavailable",unknown:"Checking current availability",review:"Eligibility under review","not-listed":"No reward on this round's list"};
 export default function RewardInbox({city,me,mine,stale,onClaim}) {
   const [watch,setWatch]=useState(null),[notice,setNotice]=useState(""),[now,setNow]=useState(()=>Math.floor(Date.now()/1000));
@@ -38,6 +39,7 @@ export default function RewardInbox({city,me,mine,stale,onClaim}) {
         <p className="hint">{h.count} confirmed {h.count===1?"round":"rounds"}</p>
         {h.next&&<><progress max={h.next} value={h.count} aria-label="Cosmetic home progression"/><p className="hint">{h.next-h.count} more confirmed rounds to the next home level.</p></>}
         <p className="hint">Home levels are cosmetic and do not guarantee future eligibility.</p>
+        {h.history.length>0 && <button className="btn secondary" type="button" onClick={()=>{const url=URL.createObjectURL(new Blob([receiptCSV(city.vault,h.history)],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="drop-town-confirmed-receipts.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Download confirmed receipts</button>}
         {h.history.length?<details open={h.count<=3}><summary>Confirmed receipts ({h.count})</summary><ul className="feed">{h.history.map(r=><li key={r.tx}><div><p className="msg">Round {r.round} · +{formatReward(r.amount)} tUSD8</p><p className="meta">{r.gasless?"Courier paid gas":"Self-paid claim"} · <a href={txUrl(r.tx)} target="_blank" rel="noreferrer">View receipt</a></p></div></li>)}</ul></details>:<p className="text">Your first confirmed claim will appear here.</p>}
       </>}
     </div>

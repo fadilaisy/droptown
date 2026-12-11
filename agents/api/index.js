@@ -104,7 +104,8 @@ export default {
       const stage = e instanceof CourierStartupError ? e.stage : "campaign-storage-or-handler";
       // Log only fixed stage names: error objects may contain database URLs or RPC credentials.
       console.warn("[courier] request failed at", stage);
-      if (stage === "no-published-round") return error("No published round. Complete organizer setup and sign Publish before claiming.", 409);
+      if (stage === "no-published-round" && path === "/campaigns" && request.method === "GET") return Response.json({chainId:44005,campaigns:[]},{headers:{"cache-control":"no-store"}});
+      if (stage === "no-published-round") return Response.json({error:"No published round. Complete organizer setup and sign Publish before claiming.",code:"NO_PUBLISHED_ROUND"},{status:409,headers:{"cache-control":"no-store"}});
       return error("Live Courier temporarily unavailable", 503);
     }
   },

@@ -378,3 +378,11 @@ body:has(.cta-bar) .foot { padding-bottom: calc(var(--cta-h, 64px) + 16px); }
 .reward-inbox progress { width:100%; height:9px; accent-color:var(--route); }
 .reward-inbox summary { cursor:pointer; padding-block:10px; font-size:13px; }
 .reward-inbox .btn { min-height:44px; }
+
+.district-switch {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);padding:8px 4px;}
+.district-directory {max-width:1080px;margin:0 auto;display:grid;gap:20px;}
+.district-filters {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.district-filters select {background:var(--surface-muted);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-btn);padding:10px;}
+.district-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;}
+.district-art {background:#17152c;border:1px solid var(--line);border-radius:var(--radius-btn);overflow:hidden;}
+.district-art img {display:block;width:100%;height:auto;}
