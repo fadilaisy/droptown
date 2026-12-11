@@ -104,14 +104,35 @@ try {
   // 4. Your house for the connected wallet.
   const house = p.locator('[data-testid="your-house"]');
   ok(await house.getByText("Can claim").isVisible(), "Your house shows the connected wallet can claim");
-  ok(await house.getByRole("link", { name: "Claim gasless" }).isVisible(), "Claim gasless links to the claim page");
+  ok(await house.getByRole("link", { name: "Claim gasless" }).isVisible(), "Claim gasless is accessible from the city");
   ok(await p.locator('[data-pin="you"]').count() === 1, "your window is marked ⌂ in the city");
 
   // Claim via the shared city panel against the real local-chain Courier.
   await house.getByRole("link", { name: "Claim gasless" }).click();
   const panel = p.getByTestId("claim-drawer");
+  // Inject one transient rate-limit response; retry must use the same
+  // signature and then reach the actual local-chain Courier.
+  let relayAttempts = 0;
+  await p.route("**/relay", async route => {
+    relayAttempts++;
+    if (relayAttempts === 1) return route.fulfill({
+      status: 429, json: { error: "slow down" },
+      headers: { "access-control-allow-origin": "*" }
+    });
+    return route.continue();
+  });
   await panel.getByRole("button", { name: "Claim with MetaMask" }).click();
-  await panel.getByRole("heading", { name: "Claim confirmed" }).waitFor({ timeout: 60000 });
+  await panel.getByTestId("state-paused").waitFor();
+  ok(await panel.getByText(/Courier is busy/).isVisible(), "rate-limited claim is retryable");
+  ok(await p.evaluate(() => window.citySignRequests) === 1, "first delivery attempt used one signature");
+  await panel.getByRole("button", { name: "Retry delivery" }).click();
+  try {
+    await panel.getByRole("heading", { name: "Claim confirmed" }).waitFor({ timeout: 20000 });
+  } catch (e) {
+    console.error("Claim panel on failure:", await panel.innerText());
+    throw e;
+  }
+  ok(relayAttempts === 2, "retry sent exactly one additional relay request");
   ok(new URL(p.url()).pathname === "/city", "claim stays in the city");
   ok(await p.evaluate(() => window.citySignRequests) === 1, "gasless claim needs exactly one signature");
   ok(await panel.getByRole("link", { name: /View transaction in explorer/ }).isVisible(), "confirmed claim has a real receipt link");

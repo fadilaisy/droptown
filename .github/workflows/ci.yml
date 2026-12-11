@@ -93,6 +93,7 @@ jobs:
           echo "AEVUM_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
           echo "COURIER_URL=http://127.0.0.1:8787" >> "$GITHUB_ENV"
           nohup env CITY_STORE=out/city-store.ci.json APPEALS_FILE=out/appeals.ci.json SCOUT_REPORT=out/scout-report.json VAULT_FROM_BLOCK=0 PORT=8787 node src/courier.js > /tmp/courier.log 2>&1 &
+          echo "COURIER_PID=$!" >> "$GITHUB_ENV"
           for i in $(seq 30); do curl -sf http://127.0.0.1:8787/health >/dev/null && break; sleep 1; done
       - name: Start web
         working-directory: web
@@ -105,7 +106,30 @@ jobs:
         run: |
           for i in $(seq 60); do curl -sf http://127.0.0.1:3000/city >/dev/null && break; sleep 1; done
           node e2e/claim.e2e.mjs
-          node e2e/city.e2e.mjs
+      - name: Restart local Courier for independent city test budget
+        working-directory: agents
+        run: |
+          # Both suites share a chain but simulate independent clients. Reset only
+          # the process-local limiter; keep the vault, receipts and durable stores.
+          kill "$COURIER_PID"
+          for i in $(seq 30); do
+            if ! kill -0 "$COURIER_PID" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          set -a; . out/local.env; set +a
+          nohup env CITY_STORE=out/city-store.ci.json APPEALS_FILE=out/appeals.ci.json SCOUT_REPORT=out/scout-report.json VAULT_FROM_BLOCK=0 PORT=8787 node src/courier.js > /tmp/courier-city.log 2>&1 &
+          for i in $(seq 30); do
+            if curl -sf http://127.0.0.1:8787/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/courier-city.log
+          exit 1
+      - name: City claim e2e against the local chain and Courier
+        working-directory: web
+        env:
+          BASE_URL: "http://127.0.0.1:3000"
+          COURIER_URL: "http://127.0.0.1:8787"
+        run: node e2e/city.e2e.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: chain-e2e-screenshots, path: web/e2e/shots, if-no-files-found: ignore }

@@ -107,12 +107,22 @@ export default function ClaimFlow({ embedded = false, onClose, onConfirmed }) {
       setPhase("done");
       onConfirmed?.();
     } catch (e) {
-      if (e.status === 503) {
+      if (e.status === 503 || e.status === 429) {
         savePending(payload);
+        setErr(e.status === 429 ? "Courier is busy. Retry delivery shortly; no new signature is needed." : "");
         return setPhase("paused");
       }
-      if (/expired/i.test(e.message)) return setPhase("expired");
-      if (/already|claimed/i.test(e.message)) return setPhase("claimed");
+      if (/expired/i.test(e.message)) { clearPending(); return setPhase("expired"); }
+      // An "already in progress" response is not a confirmed payout. Re-read
+      // the authoritative claim state before ever showing Already claimed.
+      if (/already|claimed/i.test(e.message)) {
+        const latest = await getQuote(payload.account).catch(() => null);
+        if (latest?.claimed) {
+          clearPending();
+          onConfirmed?.();
+          return setPhase("claimed");
+        }
+      }
       setErr(e.message);
       setPhase("error");
     }
@@ -249,7 +259,7 @@ export default function ClaimFlow({ embedded = false, onClose, onConfirmed }) {
         </section>}
         {visiblePhase === "paused" && <section className="card state" data-testid="state-paused">
           <h2 className="h2">Courier unavailable</h2>
-          <p className="text">Your signature is saved. Retry when Courier is available.</p>
+          <p className="text" role="status">{err || "Your signature is saved. Retry when Courier is available."}</p>
           <button className="btn primary" onClick={onRetryPending}>Retry delivery</button>
         </section>}
         {visiblePhase === "expired" && <section className="card state" data-testid="state-expired">
