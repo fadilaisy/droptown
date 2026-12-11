@@ -74,6 +74,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
   const towerTrigger = useRef(null);
   const [me, setMe] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [replay, setReplay] = useState(null);
   const [guide, setGuide] = useState(false);
   const [missionStep, setMissionStep] = useState(0);
   const [towers, setTowers] = useState({ byTower: new Map(), names: [] });
@@ -251,7 +252,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
           {city.evolution && <CityProgress evolution={city.evolution} sample={sample} />}
           <div className="city" data-testid="city">
             <div className="city-map" ref={mapPanel} tabIndex={-1} role="region" aria-label="City map" data-guided={guided} data-stage={activeStage} data-city-stage={city.evolution?.stage ?? "settlement"} data-sample={sample}>
-              <CityCanvas city={city} guided={guided} demoDelivery={guided} me={sample ? example?.address : me} selected={mapSelection} onSelect={onSelect} onLayout={onLayout} />
+              <CityCanvas city={city} guided={guided} demoDelivery={guided} replay={replay} me={sample ? example?.address : me} selected={mapSelection} onSelect={onSelect} onLayout={onLayout} />
               {activeStage === 1 && <span className="house-marker" style={markerPosition(150, 256)} data-testid="mission-map-marker">Factory · Funded</span>}
               {activeStage === 2 && <span className="house-marker" style={markerPosition(483, 109)} data-testid="mission-map-marker">Mayor Hall · Approved</span>}
               <span className="city-round ctag" data-testid="round-tag">Round {city.round} · {sample ? "Sample" : city.paused ? "Paused" : "Live"}</span>
@@ -323,7 +324,13 @@ function CityScreen({ sample, onClaim, refreshToken }) {
             </p>
           </section>
 
-          <Deliveries deliveries={city.evolution?.deliveries ?? []} sample={sample} />
+          <Deliveries deliveries={city.evolution?.deliveries ?? []} sample={sample}
+            canReplay={d => city.wallets.some(w => w.address.toLowerCase() === d.wallet?.toLowerCase())}
+            onReplay={sample ? undefined : d => {
+              setReplay({ tx: d.tx, wallet: d.wallet });
+              mapPanel.current?.scrollIntoView({ block: "center", behavior: "instant" });
+              mapPanel.current?.focus({ preventScroll: true });
+            }} />
 
           <section className="ccard" aria-label="Agent activity" data-testid="feed">
             <h2 className="h2">Agent activity</h2>

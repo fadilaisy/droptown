@@ -74,7 +74,7 @@ export function layoutWallets(wallets, slots) {
   return { byTower, slotOf };
 }
 
-export default function CityCanvas({ city, me, selected, guided, demoDelivery, onSelect, onLayout }) {
+export default function CityCanvas({ city, me, selected, guided, demoDelivery, replay, onSelect, onLayout }) {
   const host = useRef(null);
   const model = useRef(null);
   const seen = useRef(null);
@@ -95,7 +95,7 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
       const fx = el("g", { id: "fx" }, svg);
       const pins = el("g", { id: "pins" }, fx);
       const flights = el("g", { id: "air-routes", "aria-hidden": "true", "data-layer": "elevated-flight" }, fx);
-      const m = { svg, towers, slots, pins, flights, couriers: [], motion: matchMedia("(prefers-reduced-motion: reduce)") };
+      const m = { svg, towers, slots, pins, flights, slotOf: new Map(), couriers: [], motion: matchMedia("(prefers-reduced-motion: reduce)") };
       model.current = m;
       towers.forEach((t, ti) => {
         t.g.addEventListener("click", (e) => { e.stopPropagation(); onSelect?.(ti, t.g); });
@@ -133,6 +133,23 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
         prev = performance.now();
         raf = requestAnimationFrame(frame);
       };
+      m.fly = e => {
+        const s = m.slotOf.get(String(e.account ?? "").toLowerCase());
+        if (!s || m.motion.matches || m.couriers.some(c => c.group.dataset.flight === e.tx)) return;
+        const end = windowCenter(s.d);
+        const d = flightPath(end);
+        const group = el("g", { "data-flight": e.tx }, m.flights);
+        el("path", { d, class: "air-route-halo", fill: "none" }, group);
+        const path = el("path", { d, class: "air-route-core", fill: "none", "data-flight-path": "" }, group);
+        el("circle", { cx: end[0], cy: end[1], r: 5, class: "air-route-arrival", fill: "none" }, group);
+        const pod = el("g", { "data-pod": e.tx, transform: `translate(${FACTORY_LAUNCH.join(",")})` }, group);
+        el("ellipse", { cx: -3, cy: 5, rx: 8, ry: 2.5, fill: "#56b4e9", opacity: .35 }, pod);
+        el("path", { d: "M-8 0L-2 -5L6 -4L10 0L6 4L-2 5Z", fill: "#83eaf0", stroke: "#10202e" }, pod);
+        el("path", { d: "M-1 -3L5 -2L7 0L-1 1Z", fill: "#25465c" }, pod);
+        const len = path.getTotalLength();
+        m.couriers.push({ group, pod, path, len, elapsed: 0, duration: Math.max(1.4, Math.min(3.2, len / 190)), angle: 0 });
+        m.startCourierMotion();
+      };
       setReady(true);
     })();
     return () => { stop = true; cancelAnimationFrame(raf); };
@@ -144,6 +161,7 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
     const m = model.current;
     if (!ready || !m || !city) return;
     const { byTower, slotOf } = layoutWallets(city.wallets, m.slots);
+    m.slotOf = slotOf;
     onLayout?.(byTower, m.towers.map((t) => t.name));
 
     const bySlot = new Map();
@@ -196,20 +214,7 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
     if (seen.current && !city.sample && !m.motion.matches) {
       for (const e of txs) {
         if (seen.current.has(e.tx)) continue;
-        const s = slotOf.get(String(e.account ?? "").toLowerCase());
-        if (!s) continue;
-        const end = windowCenter(s.d);
-        const d = flightPath(end);
-        const group = el("g", { "data-flight": e.tx }, m.flights);
-        el("path", { d, class: "air-route-halo", fill: "none" }, group);
-        const path = el("path", { d, class: "air-route-core", fill: "none", "data-flight-path": "" }, group);
-        el("circle", { cx: end[0], cy: end[1], r: 5, class: "air-route-arrival", fill: "none" }, group);
-        const pod = el("g", { "data-pod": e.tx, transform: `translate(${FACTORY_LAUNCH.join(",")})` }, group);
-        el("ellipse", { cx: -3, cy: 5, rx: 8, ry: 2.5, fill: "#56b4e9", opacity: .35 }, pod);
-        el("path", { d: "M-8 0L-2 -5L6 -4L10 0L6 4L-2 5Z", fill: "#83eaf0", stroke: "#10202e" }, pod);
-        el("path", { d: "M-1 -3L5 -2L7 0L-1 1Z", fill: "#25465c" }, pod);
-        const len = path.getTotalLength();
-        m.couriers.push({ group, pod, path, len, elapsed: 0, duration: Math.max(1.4, Math.min(3.2, len / 190)), angle: 0 });
+        m.fly(e);
       }
     }
     m.startCourierMotion();
@@ -217,6 +222,11 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
     if (!seen.current) seen.current = new Set();
     for (const e of txs) seen.current.add(e.tx);
   }, [city, ready, me, onLayout]);
+
+  // Explicit replays are presentation-only and never submit a transaction.
+  useEffect(() => {
+    if (ready && replay && !city.sample) model.current?.fly({ tx: replay.tx, account: replay.wallet });
+  }, [ready, replay]);
 
   // Selection is immediate and independent of repainting the wallet and Courier layers.
   useEffect(() => {

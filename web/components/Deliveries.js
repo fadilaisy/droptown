@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { short, txUrl } from "../lib/aevum";
 
-export default function Deliveries({ deliveries, sample, limit = 6 }) {
+export default function Deliveries({ deliveries, sample, limit = 6, onReplay, canReplay }) {
   const seen = useRef(null);
   const [fresh, setFresh] = useState(new Set());
   useEffect(() => {
@@ -34,6 +34,7 @@ export default function Deliveries({ deliveries, sample, limit = 6 }) {
               <p className="meta">
                 {sample ? <span>tx {short(d.tx)} (sample, not real)</span> : <a href={txUrl(d.tx)} target="_blank" rel="noopener noreferrer">confirmed · tx {short(d.tx)}</a>}
               </p>
+              {!sample && d.gasless && onReplay && canReplay?.(d) && <button type="button" className="flight-replay" onClick={() => onReplay(d)}>Replay flight</button>}
             </div>
           </li>
         ))}

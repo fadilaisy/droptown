@@ -232,6 +232,15 @@
 <path id="Vector_181" d="M95 344V333L101 331M281 391V381L287 379M473 457V446L479 444M720 430V419L726 417M882 345V334L888 332" stroke-width="1.5" stroke="#607B90"/>
 <path id="Vector_182" d="M98 332L103 330M284 380L289 378M476 445L481 443M723 418L728 416M885 333L890 331" stroke-width="2" stroke-linecap="round" stroke="#99D9DF"/>
 </g>
+<!-- Landmark names are outside tower groups to preserve parsed wallet slots. -->
+<g id="landmark-labels" pointer-events="none" font-family="system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">
+  <rect x="78" y="184" width="104" height="20" rx="4" fill="#101a2a" stroke="#53647b"/>
+  <text x="130" y="198" fill="#e0edf8">Factory / Vault</text>
+  <rect x="438" y="16" width="86" height="20" rx="4" fill="#101a2a" stroke="#53647b"/>
+  <text x="481" y="30" fill="#e0edf8">Mayor Hall</text>
+  <rect x="694" y="118" width="80" height="20" rx="4" fill="#101a2a" stroke="#53647b"/>
+  <text x="734" y="132" fill="#e0edf8">Scout HQ</text>
+</g>
 </g>
 </g>
 <defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
