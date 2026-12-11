@@ -9,7 +9,7 @@ import CityPreview from "../../components/CityPreview";
 import { playSuccess } from "../../lib/city-sound";
 import TopBar from "../../components/TopBar";
 import CityCanvas from "../../components/CityCanvas";
-import { short, tusd8, txUrl, addressUrl, wib, LIVE_ONLY, SAMPLE_CITY_PATH } from "../../lib/aevum";
+import { short, tusd8, txUrl, addressUrl, wib, SAMPLE_ENABLED, SAMPLE_CITY_PATH } from "../../lib/aevum";
 import { hasWallet, connect, onWalletChange } from "../../lib/wallet";
 import { fetchCity, sampleCity, describe, AGENT_COLOR, POLL_MS } from "../../lib/city";
 import CityProgress from "../../components/CityProgress";
@@ -155,9 +155,10 @@ function CityScreen({ sample, onClaim, refreshToken }) {
               <p className="lede">When a round opens, the map shows deliveries as they reach recipients.</p>
               <div className="btns">
                 <a className="btn primary" href="/claim" onClick={onClaim}>Check my eligibility</a>
+                {SAMPLE_ENABLED && <a className="btn secondary" href={SAMPLE_CITY_PATH}>Try a demo</a>}
                 <a className="btn secondary" href="/organize">Set up a drop</a>
               </div>
-              {err && !LIVE_ONLY && <a className="nav" href={SAMPLE_CITY_PATH}>Open the sample town</a>}
+
             </div>
           </section>
         </main>
@@ -206,7 +207,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
       <TopBar active="City" address={me} onConnect={onConnect} onClaim={onClaim} sample={sample} />
       {city.sample && (
         <div className="banner" role="note" data-testid="sample-banner">
-          Sample data · Simulation only. No wallet or on-chain transactions.
+          Sample data · Simulation only. No wallet or on-chain transactions. <a href="/city">Return to live City</a>
         </div>
       )}
       {err && !city.sample && <div className="banner warn" role="alert">Courier is unavailable. Showing the last city snapshot.</div>}
@@ -256,6 +257,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
                 {mine.claimTx && <a className="wline-tx" href={txUrl(mine.claimTx)} target="_blank" rel="noreferrer">tx {short(mine.claimTx)} ↗</a>}
               </>
             )}
+            {SAMPLE_ENABLED && <a className="btn secondary" href={SAMPLE_CITY_PATH}>Try a demo</a>}
           </section>}
         </BottomSheet>
         <div className="city-main">
@@ -369,7 +371,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
 
 function CityRoute() {
   const params = useSearchParams();
-  const sample = !LIVE_ONLY && params.get("sample") === "1";
+  const sample = SAMPLE_ENABLED && params.get("sample") === "1";
   return <CityExperience key={sample ? "sample" : "live"} sample={sample} />;
 }
 
