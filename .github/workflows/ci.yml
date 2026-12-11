@@ -42,6 +42,8 @@ jobs:
           npx next start -p 3000 &
           for i in $(seq 60); do curl -sf http://localhost:3000/city > /dev/null && break; sleep 1; done
           node e2e/p0.e2e.mjs
+          node e2e/organizer.e2e.mjs
+          DEMO_ROSTER=1 node e2e/organizer.e2e.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: p0-screenshots, path: web/e2e/shots, if-no-files-found: ignore }

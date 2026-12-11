@@ -134,6 +134,7 @@ function CityScreen({ sample }) {
         <main className="body">
           <p className="text" role="status">{err ? "The live city is unavailable. Try again when the Courier is back online." : "Loading the city…"}</p>
           {walletError && <p className="error" role="alert">{walletError}</p>}
+          {err && LIVE_ONLY && <a className="btn secondary" href="/organize" style={{ alignSelf: "flex-start" }}>Set up a drop (organizers)</a>}
           {err && !LIVE_ONLY && <a className="btn secondary" style={{ alignSelf: "flex-start" }} href={SAMPLE_CITY_PATH}>Open the sample town</a>}
         </main>
       </>

@@ -1,4 +1,6 @@
-import { getAddress, createWalletClient } from "viem";
+import { bytecode, legacyBytecode } from "../src/organizer-bytecode.js";
+import { currentWalletLaunch, organizerRoute } from "../src/organizer.js";
+import { getAddress, createWalletClient, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { aevum, transport, publicClient as makePublic, requireChain, EXPLORER } from "../src/config.js";
 import { createCourier } from "../src/courier-core.js";
@@ -12,27 +14,46 @@ import { vaultAbi } from "../src/vault.js";
 import { db, withCampaign } from "../src/vercel-db.js";
 import { courierPath, callCourier } from "../src/web-http.js";
 
+
+const organizerPaths = new Set(["/organizer/config", "/organizer/prepare", "/organizer/publish"]);
+function courierSigner() {
+    let key = String((process.env.VAULT ? process.env.COURIER_KEY : process.env.WALLET_FLOW_COURIER_KEY ?? process.env.COURIER_KEY) ?? "").trim();
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) key = key.slice(1,-1).trim();
+  if (!key) throw Error("Courier signer is not configured for this deployment.");
+  if (!/^(?:0x)?[0-9a-f]{64}$/i.test(key)) throw Error("A dedicated testnet Courier signer is required.");
+  return privateKeyToAccount("0x" + key.replace(/^0x/i, ""));
+}
 let runtime;
 async function initialize() {
-  const vault = getAddress(process.env.VAULT);
-  if (!/^[1-9][0-9]*$/.test(process.env.VAULT_FROM_BLOCK ?? "")) throw Error("VAULT_FROM_BLOCK required");
-  const fromBlock = BigInt(process.env.VAULT_FROM_BLOCK);
+  const registered = process.env.VAULT ? null : await currentWalletLaunch();
+  const vault = getAddress(process.env.VAULT ?? registered?.vault);
+  const block = process.env.VAULT_FROM_BLOCK ?? registered?.deploy_block; if (!/^[1-9][0-9]*$/.test(block ?? "")) throw Error("VAULT_FROM_BLOCK required");
+  const fromBlock = BigInt(block);
   const publicClient = makePublic();
   const chainId = await publicClient.getChainId();
   requireChain(chainId);
-  const walletClient = createWalletClient({ account: privateKeyToAccount(process.env.COURIER_KEY), chain: aevum, transport: transport() });
+  const walletClient = createWalletClient({ account: courierSigner(), chain: aevum, transport: transport() });
   const ctx = { chainId, vault, campaign: campaignOf({ chainId, vault }) };
   return { ctx, publicClient, walletClient, fromBlock };
 }
 const mayorsFor = (publicClient, vault) => () => Promise.all([0, 1, 2].map((i) => publicClient.readContract({
   address: vault, abi: vaultAbi, functionName: "mayors", args: [BigInt(i)],
-})));
+}))).then(addresses => addresses.filter(address => address.toLowerCase() !== zeroAddress));
 
 const error = (message, status) => Response.json({ error: message }, { status, headers: { "cache-control": "no-store" } });
 
 export default {
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (organizerPaths.has(path)) {
+      try {
+        if (!process.env.ORGANIZER_ADDRESS || process.env.VAULT) return error("Wallet setup is not enabled for this deployment.", 503);
+        let signer;
+        try { signer = courierSigner(); }
+        catch { return error("The hosted Courier signer is missing or invalid. No wallet setup has started.", 503); }
+        return await organizerRoute(request, { publicClient: path === "/organizer/publish" ? makePublic() : undefined, owner: process.env.ORGANIZER_ADDRESS, courier: signer.address, bytecode, legacyBytecode, manualVault: process.env.VAULT });
+      } catch { return error("Wallet setup is temporarily unavailable.", 503); }
+    }
     if (!courierPath(path)) return error("not found", 404);
     if (!["GET", "POST", "OPTIONS"].includes(request.method)) return error("method not allowed", 405);
     if (request.method === "OPTIONS") return new Response(null, {

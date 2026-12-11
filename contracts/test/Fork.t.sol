@@ -26,7 +26,8 @@ contract ForkTest is Base {
         }
         vm.createSelectFork(rpc);
         assertEq(block.chainid, 44005, "not Aevum testnet");
-        _deploy(IERC20(TUSD8));
+        token = IERC20(TUSD8);
+        vault = new AirdropVault(token, treasury, [m0, m1, address(0)]);
         _setUsers(4);
     }
 
@@ -78,7 +79,10 @@ contract ForkTest is Base {
 
         uint64 deadline = uint64(block.timestamp + 1 days);
         _activate(deadline);
-        _grantCourier(uint128(total), uint128(total), deadline);
+        vm.prank(m0);
+        uint256 grant = vault.proposeCourier(courier, uint128(total), uint128(total), deadline);
+        vm.prank(m1);
+        vault.approve(grant);
 
         uint256 dl = block.timestamp + 1 hours;
         bytes memory sig = _signClaim(userKeys[0], users[0], amounts[0], courier, dl);
