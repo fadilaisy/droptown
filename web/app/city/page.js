@@ -4,6 +4,7 @@
 // stable homes, confirmed deliveries) on the Courier, polled every 4 s.
 // /city?sample=1 shows a sample town with a visible "Sample data" banner, for rehearsal without a chain.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import TopBar from "../../components/TopBar";
 import CityCanvas from "../../components/CityCanvas";
@@ -64,6 +65,9 @@ function WalletLine({ w, sample, example }) {
 function CityScreen({ sample }) {
   const [city, setCity] = useState(sample ? sampleCity() : null);
   const [err, setErr] = useState("");
+  const [noRound, setNoRound] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const onRefresh = () => setRefreshToken((n) => n + 1);
   const [walletError, setWalletError] = useState("");
   const towerPanel = useRef(null);
   const mapPanel = useRef(null);
@@ -83,15 +87,25 @@ function CityScreen({ sample }) {
     const tick = async () => {
       try {
         const c = await fetchCity();
-        if (!stop) { setCity(c); setErr(""); }
+        if (!stop) {
+          const unpublished = Number(c.round) === 0;
+          setNoRound(unpublished);
+          setCity(unpublished ? null : c);
+          setErr("");
+        }
       } catch (e) {
-        if (!stop) setErr(e.message);
+        if (!stop) {
+          const unpublished = e.code === "NO_PUBLISHED_ROUND";
+          setErr(e.message);
+          setNoRound(unpublished);
+          if (unpublished) setCity(null);
+        }
       }
       if (!stop) timer = setTimeout(tick, POLL_MS);
     };
     tick();
     return () => { stop = true; clearTimeout(timer); };
-  }, [sample]);
+  }, [sample, refreshToken]);
 
   const refresh = useCallback(async () => {
     if (sample || !hasWallet()) return;
@@ -130,16 +144,18 @@ function CityScreen({ sample }) {
   if (!city) {
     return (
       <>
-        <TopBar active="City" address={me} onConnect={onConnect} sample={sample} />
+        <TopBar active="City" sample={sample} hideClaim walletControl={false} />
         <main className="body">
-          <p className="text" role="status">{err ? "The live city is unavailable. Try again when the Courier is back online." : "Loading the city…"}</p>
-          {walletError && <p className="error" role="alert">{walletError}</p>}
+          <Image src="/city-art.svg" alt="Drop City skyline" width={976} height={560} unoptimized priority style={{ width: "100%", maxWidth: 976, height: "auto" }} />
+          <p className="text" role="status">{noRound ? "No round has been published yet." : err ? "Live claims are temporarily unavailable." : "Checking for a live round…"}</p>
+          {(err || noRound) && <button type="button" className="btn secondary" onClick={onRefresh} style={{ alignSelf: "flex-start" }}>Refresh live status</button>}
           {err && !LIVE_ONLY && <a className="btn secondary" style={{ alignSelf: "flex-start" }} href={SAMPLE_CITY_PATH}>Open the sample town</a>}
         </main>
       </>
     );
   }
 
+  const claimBlocked = !sample && (Boolean(err) || city.claimListCurrent === false);
   const t = city.totals;
   const cap = BigInt(city.courier.cap || 0), spent = BigInt(city.courier.spent || 0);
   const pct = cap > 0n ? Number((spent * 1000n) / cap) / 10 : 0;
@@ -176,7 +192,7 @@ function CityScreen({ sample }) {
 
   return (
     <>
-      <TopBar active="City" address={me} onConnect={onConnect} sample={sample} />
+      <TopBar active="City" address={me} onConnect={onConnect} sample={sample} hideClaim={claimBlocked} walletControl={!claimBlocked} />
       {city.sample && (
         <div className="banner" role="note" data-testid="sample-banner">
           Sample data · Simulation only. No wallet or on-chain transactions.
@@ -204,7 +220,9 @@ function CityScreen({ sample }) {
           </section>}
           {!sample && <section className="ccard" aria-label="Your house" data-testid="your-house">
             <h1 className="h2">{me ? `Your house · ${short(me)}` : "Your house"}</h1>
-            {!me ? (
+            {claimBlocked ? (
+              <p className="text">{err ? "Live claims are temporarily unavailable. Refresh to check again." : "The recipient list is still being verified. Check back shortly."}</p>
+            ) : !me ? (
               <>
                 <p className="text">Connect a wallet to find your window in the city.</p>
                 <button className="btn primary" onClick={onConnect}>Connect wallet</button>
@@ -331,7 +349,7 @@ function CityScreen({ sample }) {
           </section>
         </section>
       </main>
-      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} claimListCurrent={city.claimListCurrent !== false} />}
+      {!sample && <EligibilityBar me={me} mine={mine} round={city.round} onConnect={onConnect} onRefresh={onRefresh} stale={Boolean(err)} claimListCurrent={!claimBlocked} />}
       <footer className="foot">
         Only tUSD8 on QDay Aevum testnet (chain 44005). Citizen ★ is list status for the next round, not a token.
         {city.vault && !city.sample && <> Vault <a href={addressUrl(city.vault)} target="_blank" rel="noreferrer">{short(city.vault)} ↗</a></>}

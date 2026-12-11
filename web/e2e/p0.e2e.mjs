@@ -98,8 +98,34 @@ const wallet = (address) => `
     on() {}, removeListener() {},
   };`;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {});
 try {
+  // Check both non-live states before showing any wallet action.
+  const cityRequest = `http://localhost:${PORT}/city`;
+  const stubCity = (status, json) => route => route.fulfill({ status, json,
+    headers: { "access-control-allow-origin": "*" } });
+  const outage = stubCity(503, { error: "Courier unavailable" });
+  const noRound = stubCity(409, { code: "NO_PUBLISHED_ROUND" });
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await phone.addInitScript(() => {
+    window.connectionPrompts = 0;
+    window.ethereum = { on() {}, removeListener() {}, request: async ({ method }) => {
+      if (method === "eth_requestAccounts") window.connectionPrompts++;
+      return [];
+    } };
+  });
+  await phone.route(cityRequest, noRound);
+  await phone.goto(`${BASE}/city`);
+  await phone.getByText("No round has been published yet.", { exact: true }).waitFor();
+  await phone.getByRole("img", { name: "Drop City skyline" }).waitFor();
+  ok(await phone.getByRole("link", { name: "Claim", exact: true }).count() === 0, "unpublished round hides the claim link");
+  await phone.unroute(cityRequest, noRound);
+  await phone.route(cityRequest, outage);
+  await phone.getByRole("button", { name: "Refresh live status" }).click();
+  await phone.getByText("Live claims are temporarily unavailable.", { exact: true }).waitFor();
+  ok(await phone.getByRole("button", { name: "Connect wallet" }).count() === 0, "unavailable City hides Connect wallet");
+  ok(await phone.evaluate(() => window.connectionPrompts === 0), "non-live states do not request wallet access");
+  await phone.close();
   // 1. Disconnected, desktop: city visible, growth from recorded events, neutral words, CTA.
   let ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   let p = await ctx.newPage();
@@ -111,6 +137,14 @@ try {
   ok(await p.getByTestId("eligibility-bar").getByRole("button", { name: "Check my eligibility" }).isVisible(), "persistent eligibility CTA without a wallet");
   ok((await p.getByTestId("delivery").count()) === 2, "both confirmed round 1 deliveries listed");
   await p.screenshot({ path: `${SHOTS}/p0-1-city-round1.png` });
+  await p.route(cityRequest, outage);
+  await p.getByRole("alert").filter({ hasText: "Showing the last city snapshot" }).waitFor();
+  ok(await p.getByTestId("delivery").count() === 2, "outage preserves confirmed deliveries");
+  ok(await p.getByRole("button", { name: "Connect wallet" }).count() === 0, "stale City hides wallet prompts");
+  await p.unroute(cityRequest, outage);
+  await p.getByRole("button", { name: "Refresh live status" }).click();
+  await p.getByRole("button", { name: "Check my eligibility" }).waitFor();
+  ok(true, "refresh restores the live claim entry after recovery");
   await ctx.close();
 
   // 2. Connected as A: note A's window, move to round 2, A keeps the same window; D gets a new home.

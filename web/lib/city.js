@@ -7,7 +7,10 @@ export async function fetchCity() {
     fetch(`${COURIER_URL}/city`, { cache: "no-store" }),
     fetch(`${COURIER_URL}/city/evolution`, { cache: "no-store" }).catch(() => null),
   ]);
-  if (!res.ok) throw new Error(`Courier /city ${res.status}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(`Courier /city ${res.status}`), { code: body?.code });
+  }
   const city = await res.json();
   city.evolution = evo?.ok ? await evo.json() : null;
   return city;
