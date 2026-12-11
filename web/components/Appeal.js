@@ -1,4 +1,5 @@
 "use client";
+import { playSuccess } from "../lib/city-sound";
 // "Not eligible this round" card (Figma screen 02), formal review (decision V3).
 // Public: a neutral status and whether this wallet can ask for a review.
 // Private: Scout's finding is shown only to the wallet's owner, after a free CaseView signature.
@@ -64,6 +65,7 @@ export default function Appeal({ address }) {
       const signature = await signTyped(address, td);
       const appeal = await sendAppeal({ wallet: address, round: info.round, reason, deadline, signature });
       setDetails({ ...details, appealStatus: appeal.status, canAppeal: false, appeal });
+      playSuccess("step");
       setOpen(false);
     } catch (e) {
       setErr(sigError(e));

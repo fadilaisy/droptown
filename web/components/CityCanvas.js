@@ -4,6 +4,7 @@
 //   lit yellow = claimed this round · dashed = under review · shield = returning citizen · dim = eligible or resting.
 // A Courier pod drives Factory → Mayor hall → tower for every new relayed claim.
 import { useEffect, useRef, useState } from "react";
+import { loadCityArt, revealCity } from "../lib/city-intro";
 
 const NS = "http://www.w3.org/2000/svg";
 const C = { route: "#71e0e8", pod: "#83eaf0", window: "#f0e442", citizen: "#e69f00", sybil: "#d55e00", success: "#009e73", review: "#9db1c4" };
@@ -91,7 +92,7 @@ export function layoutWallets(wallets, slots) {
   return { byTower, slotOf };
 }
 
-export default function CityCanvas({ city, me, selected, guided, demoDelivery, onSelect, onLayout }) {
+export default function CityCanvas({ city, me, selected, guided, demoDelivery, onSelect, onLayout, introDone, onIntroReady }) {
   const host = useRef(null);
   const model = useRef(null);
   const seen = useRef(null);
@@ -101,8 +102,8 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
   // Load the art and set up animation once.
   useEffect(() => {
     let stop = false, raf = 0;
-    (async () => {
-      const text = await (await fetch("/city-art.svg")).text();
+    let cancelIntro = () => {};
+    loadCityArt().then((text) => {
       if (stop || !host.current) return;
       host.current.innerHTML = text;
       const svg = host.current.querySelector("svg");
@@ -145,9 +146,10 @@ export default function CityCanvas({ city, me, selected, guided, demoDelivery, o
         prev = performance.now();
         raf = requestAnimationFrame(frame);
       };
+      cancelIntro = revealCity(svg, introDone?.current, onIntroReady);
       setReady(true);
-    })();
-    return () => { stop = true; cancelAnimationFrame(raf); };
+    }).catch(() => {});
+    return () => { stop = true; cancelIntro(); cancelAnimationFrame(raf); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -114,6 +114,7 @@ button { font: inherit; }
 .city-before-round { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px 20px; align-items: start; }
 .city-map-preview { position: relative; overflow: hidden; margin: 0; background: var(--deep); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .city-map-preview img { display: block; width: 100%; height: auto; }
+.city-map-preview[data-fallback="false"] img { opacity: 0; }
 .city-map-preview figcaption { position: absolute; top: 12px; left: 12px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: 13px; }
 .city-round-status p { margin: 0; }
 @media(max-width:900px) { .city-before-round { grid-template-columns: minmax(0, 1fr); } }
@@ -351,4 +352,21 @@ body:has(.cta-bar) .foot { padding-bottom: calc(var(--cta-h, 64px) + 16px); }
 .claim-flow-embedded .card { flex: none; }
 @media (max-width: 850px) {
   .claim-drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 62dvh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+
+.city-art g:is([id^="tower-"], #industrial-energy-plant, #foreground-parcel-terminal) {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.city-sound-toggle {
+  display: inline-grid; place-items: center; flex: none;
+  width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong);
+  border-radius: var(--radius-btn); background: var(--surface-muted); color: var(--ink);
+  cursor: pointer;
+}
+.city-sound-toggle[aria-pressed="true"] { color: var(--route); border-color: var(--route); }
+.city-sound-toggle:focus-visible { outline: 2px solid var(--route); outline-offset: 3px; }
+@media (max-width: 560px) {
+  .organizer-topbar .city-sound-toggle { grid-row: 2; grid-column: 2; justify-self: end; }
+  .organizer-topbar .network { grid-row: 3; grid-column: 1 / -1; justify-self: start; }
 }

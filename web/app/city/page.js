@@ -5,7 +5,8 @@
 // /city?sample=1 shows a sample town with a visible "Sample data" banner, for rehearsal without a chain.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import Image from "next/image";
+import CityPreview from "../../components/CityPreview";
+import { playSuccess } from "../../lib/city-sound";
 import TopBar from "../../components/TopBar";
 import CityCanvas from "../../components/CityCanvas";
 import { short, tusd8, txUrl, addressUrl, wib, LIVE_ONLY, SAMPLE_CITY_PATH } from "../../lib/aevum";
@@ -67,6 +68,12 @@ function CityScreen({ sample, onClaim, refreshToken }) {
   const [city, setCity] = useState(sample ? sampleCity() : null);
   const [err, setErr] = useState("");
   const [walletError, setWalletError] = useState("");
+  const introDone = useRef(false);
+  const onIntroReady = useCallback(() => {
+    if (introDone.current) return;
+    introDone.current = true;
+    playSuccess("city");
+  }, []);
   const towerPanel = useRef(null);
   const mapPanel = useRef(null);
   const resultHeading = useRef(null);
@@ -104,7 +111,12 @@ function CityScreen({ sample, onClaim, refreshToken }) {
   const onConnect = async () => {
     setWalletError("");
     if (!hasWallet()) return setWalletError("No wallet found. Open Drop City in an EVM wallet browser to connect.");
-    try { setMe((await connect()).address); } catch (e) { setWalletError(e.shortMessage ?? e.message); }
+    try {
+      const { address } = await connect();
+      if (!address) return setWalletError("No wallet connected.");
+      setMe(address);
+      if (me?.toLowerCase() !== address.toLowerCase()) playSuccess("wallet");
+    } catch (e) { setWalletError(e.shortMessage ?? e.message); }
   };
 
   const onSelect = useCallback((ti, trigger, moveFocus = true) => {
@@ -136,10 +148,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
         <main className="body">
           {walletError && <p className="error" role="alert">{walletError}</p>}
           <section className="city-before-round" aria-label="City map and round status">
-            <figure className="city-map-preview">
-              <Image src="/city-art.svg" alt="Drop City skyline and towers, seen from above" width={976} height={560} unoptimized loading="eager" />
-              <figcaption>City map</figcaption>
-            </figure>
+            <CityPreview introDone={introDone} onIntroReady={onIntroReady} />
             <div className="card city-round-status">
               <h1 className="h1">Drop City</h1>
               <p role="status">{err ? "No live round details are available right now." : "Checking for a live round..."}</p>
@@ -168,6 +177,8 @@ function CityScreen({ sample, onClaim, refreshToken }) {
     setSelected(null);
     setGuide(missionStep < 3);
     setMissionStep((step) => (step + 1) % MISSION.length);
+    if (missionStep < 2) playSuccess("step");
+    else if (missionStep === 2) playSuccess("claim");
   }
   function locateExample() {
     focusTower.current = false;
@@ -251,7 +262,7 @@ function CityScreen({ sample, onClaim, refreshToken }) {
           {city.evolution && <CityProgress evolution={city.evolution} sample={sample} />}
           <div className="city" data-testid="city">
             <div className="city-map" ref={mapPanel} tabIndex={-1} role="region" aria-label="City map" data-guided={guided} data-stage={activeStage} data-city-stage={city.evolution?.stage ?? "settlement"} data-sample={sample}>
-              <CityCanvas city={city} guided={guided} demoDelivery={guided} me={sample ? example?.address : me} selected={mapSelection} onSelect={onSelect} onLayout={onLayout} />
+              <CityCanvas introDone={introDone} onIntroReady={onIntroReady} city={city} guided={guided} demoDelivery={guided} me={sample ? example?.address : me} selected={mapSelection} onSelect={onSelect} onLayout={onLayout} />
               {activeStage === 1 && <span className="house-marker" style={markerPosition(150, 256)} data-testid="mission-map-marker">Factory · Funded</span>}
               {activeStage === 2 && <span className="house-marker" style={markerPosition(483, 109)} data-testid="mission-map-marker">Mayor Hall · Approved</span>}
               <span className="city-round ctag" data-testid="round-tag">Round {city.round} · {sample ? "Sample" : city.paused ? "Paused" : "Live"}</span>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SoundToggle from "./SoundToggle";
 import { CITY_HOME, SAMPLE_CITY_PATH, short } from "../lib/aevum";
 
 export default function TopBar({ active, address, onConnect, sample = false, walletControl = true, walletPanel, walletBusy = false, onClaim }) {
@@ -13,6 +14,7 @@ export default function TopBar({ active, address, onConnect, sample = false, wal
       </nav>
       <div className="spacer" />
       <span className="network">{sample ? "Demo mode" : "● Aevum testnet 44005"}</span>
+      <SoundToggle />
       {!sample && walletControl && (address && walletPanel ? (
         <details className="topbar-wallet" onKeyDown={(event) => {
           if (event.key === "Escape" && event.currentTarget.open) {

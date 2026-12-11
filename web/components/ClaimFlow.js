@@ -8,6 +8,7 @@ import Appeal from "./Appeal";
 import ScoutCounter from "./ScoutCounter";
 import { CITY_HOME, short, tusd8, txUrl, wib, clock } from "../lib/aevum";
 import { hasWallet, connect, switchToAevum, signClaim, onWalletChange } from "../lib/wallet";
+import { playSuccess } from "../lib/city-sound";
 import { quote as getQuote, relay, reviveTypedData, savePending, loadPending, clearPending } from "../lib/courier";
 
 const AEVUM = 44005;
@@ -92,6 +93,7 @@ export default function ClaimFlow({ embedded = false, onClose, onConfirmed }) {
         await switchToAevum();
         await refresh();
       }
+      playSuccess("wallet");
     } catch (e) {
       setErr(e.shortMessage ?? e.message);
     }
@@ -105,6 +107,7 @@ export default function ClaimFlow({ embedded = false, onClose, onConfirmed }) {
       clearPending();
       setT((x) => ({ ...x, pickedAt: clock(), hash: res.hash, block: res.blockNumber }));
       setPhase("done");
+      if (/^0x[0-9a-f]{64}$/i.test(res.hash ?? "") && res.blockNumber != null) playSuccess("claim");
       onConfirmed?.();
     } catch (e) {
       if (e.status === 503 || e.status === 429) {
@@ -193,7 +196,7 @@ export default function ClaimFlow({ embedded = false, onClose, onConfirmed }) {
             </>}
             {visiblePhase === "wrong-network" && <>
               <p className="text">Your wallet is on another network. Switch to QDay Aevum to continue.</p>
-              <button className="btn primary" onClick={() => switchToAevum().then(refresh).catch((e) => setErr(e.message))}>Switch to Aevum testnet</button>
+              <button className="btn primary" onClick={() => switchToAevum().then(refresh).then(() => playSuccess("step")).catch((e) => setErr(e.message))}>Switch to Aevum testnet</button>
             </>}
             {visiblePhase === "checking" && <p role="status">Checking eligibility…</p>}
             {visiblePhase === "ready" && <>

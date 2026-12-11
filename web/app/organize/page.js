@@ -6,6 +6,7 @@ import { addresses, parseRecipients, walletProvider, connect, switchToAevum, sen
 import styles from "./organize.module.css";
 import RosterWizard from "./roster";
 import TopBar from "../../components/TopBar";
+import { playSuccess } from "../../lib/city-sound";
 
 const empty = { receipts: [], approveHashes: {} };
 const KEY = "droptown:organizer:v1";
@@ -106,6 +107,7 @@ export default function Organizer() {
       setProposalData(await proposal(pending.vault,pending.id));
     }
     save(next);
+    playSuccess("step");
   }
   async function tx(kind, request, details={}) {
     await act(titles[kind], async()=>{
@@ -125,6 +127,7 @@ export default function Organizer() {
         return;
       }
       save({...draft,approved:true});
+      playSuccess("step");
     });
   }
   function doPublish() {
@@ -134,6 +137,7 @@ export default function Organizer() {
       const signature=await signOperator(getWallet(),draft.owner,message);
       const confirmed=await api("publish",{vault:draft.vault,deployHash:draft.deployHash,entries:draft.entries,signature,expires});
       save({...draft,published:confirmed});
+      playSuccess("claim");
     });
   }
   const join = () => act("Connecting", async()=>{
@@ -144,6 +148,7 @@ export default function Organizer() {
     setChain(network);
     if (mode==="organize" && config && !matches(connected,config.owner)) return;
     if(network!==44005){await switchToAevum(w);setChain(Number(await w.request({method:"eth_chainId"})));}
+    if (connected) playSuccess("wallet");
   });
   const chooseWallet=()=>act("Opening MetaMask",async()=>{
     setManualSwitch(false);
